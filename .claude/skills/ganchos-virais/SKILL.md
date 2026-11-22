@@ -13,8 +13,9 @@ Transformar temas genéricos em ganchos magnéticos, ultraespecíficos e com lin
 Todo gancho criado deve conter obrigatoriamente:
 
 1. **Micro-especificidade visual:** Não usar conceitos amplos. Trocar "dor no joelho" por "joelho estalando ao agachar". Trocar "ganhar dinheiro" por "fazer +10M por ano". O espectador precisa visualizar a cena na cabeça.
-2. **Alerta de risco ou quebra de padrão:** Tocar em um medo latente (ex: "anticoncepcional causa câncer?") ou ir contra o senso comum (ex: "nunca poste antes de ativar isso").
+2. **Alerta de risco ou quebra de padrão:** Tocar em um medo latente (ex: "anticoncepcional causa câncer?") ou ir contra o senso comum (ex: "nunca poste antes de ativar isso"). Quebra de padrão também se faz com **exagero/hipérbole** — um contraste absurdo o bastante pra parar o scroll ("passei anos construindo uma vida... e ela não valia nada").
 3. **Promessa hiper-prática:** A solução não pode ser um conceito. Tem que ser uma ação imediata ("faça esses 3 movimentos", "adicione esses 2 alimentos amanhã").
+4. **Open loop (nunca entregar o desfecho):** o gancho abre uma pergunta que só o final do vídeo responde. Se o gancho já resume a conclusão ou a moral, o resto do vídeo vira explicação de algo que já foi dito — não há motivo pra assistir. Em história, o pilar 3 vira "curiosidade aberta": um detalhe estranho + uma pergunta sem resposta.
 
 ## 3. Protocolo de linguagem e vícios proibidos
 ESTRITAMENTE PROIBIDO utilizar as seguintes estruturas, palavras e vícios de formatação. O descumprimento anula a qualidade do copy.
@@ -33,6 +34,7 @@ ESTRITAMENTE PROIBIDO utilizar as seguintes estruturas, palavras e vícios de fo
 - "A verdade é que..." / "A real é que..." / "O que ninguém te conta é que..."
 - "Mas calma, tem mais." / "E não para por aí."
 - "O segredo? ..." / "E o resultado? ..."
+- **Gancho-tese:** o gancho que resume a conclusão/moral do vídeo inteiro numa frase só (ex: "eu não criei um app, criei a companhia que eu não tinha"). Resumir no gancho mata o open loop. Em história, abra pela cena/detalhe estranho e guarde a lição pro final.
 
 **Palavras infladas e de palco banidas (não utilizar):**
 Mergulhar fundo, desvendar, desmistificar, descomplicar, alavancar, potencializar, revolucionar, destravar, jornada, universo, arsenal, ecossistema, divisor de águas, virada de chave, próximo nível, poderoso, robusto, impactante, crucial, fundamental, em constante evolução.

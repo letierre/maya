@@ -1,11 +1,10 @@
-import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getStripe, periodEndFromSubscription, subscriptionPriceInfo } from "@/lib/stripe";
 import { logError } from "@/lib/error-log";
 import { sendOryenEvent } from "@/lib/oryen";
-import { sendAccessEmail } from "@/lib/email";
+import { provisionAccount } from "@/lib/provision";
 
 // Mapeia uma Stripe.Subscription para a linha da tabela `subscriptions`.
 function subscriptionRow(sub: Stripe.Subscription, plan: string) {
@@ -19,30 +18,6 @@ function subscriptionRow(sub: Stripe.Subscription, plan: string) {
     cancel_at_period_end: sub.cancel_at_period_end,
     updated_at: new Date().toISOString(),
   };
-}
-
-// Gera uma senha aleatória legível (sem caracteres ambíguos) para o primeiro acesso.
-function generatePassword(len = 12): string {
-  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  const bytes = crypto.randomBytes(len);
-  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
-}
-
-// Busca o id do usuário por email (listUsers paginado). Usado p/ idempotência na
-// criação de conta do checkout — um retry do webhook não pode criar duplicado.
-async function findUserIdByEmail(
-  admin: ReturnType<typeof getSupabaseAdmin>,
-  email: string
-): Promise<string | null> {
-  const target = email.toLowerCase();
-  for (let page = 1; page <= 10; page++) {
-    const { data } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
-    const users = data?.users ?? [];
-    const found = users.find((u) => (u.email ?? "").toLowerCase() === target);
-    if (found) return found.id;
-    if (users.length < 1000) break;
-  }
-  return null;
 }
 
 // POST /api/stripe/webhook — recebe eventos do Stripe e sincroniza a assinatura.
@@ -136,27 +111,13 @@ export async function POST(req: NextRequest) {
           if (existingSub?.user_id) {
             userId = existingSub.user_id; // retry: conta já criada
           } else if (email) {
-            userId = (await findUserIdByEmail(admin, email)) ?? null;
-            if (!userId) {
-              const password = generatePassword();
-              const name = session.customer_details?.name?.trim().slice(0, 80) || undefined;
-              const { data: created, error: createErr } = await admin.auth.admin.createUser({
-                email,
-                password,
-                email_confirm: true,
-                ...(name ? { user_metadata: { name } } : {}),
-              });
-              if (createErr || !created.user) {
-                console.error("checkout: falha ao criar conta:", createErr);
-                throw createErr ?? new Error("Falha ao criar conta");
-              }
-              userId = created.user.id;
-              createdNewUser = true;
-              // Fire-and-forget: não derruba o webhook se o email falhar.
-              sendAccessEmail({ to: email, password, loginUrl: `${req.nextUrl.origin}/login` }).catch((e) => {
-                logError({ path: "checkout-access-email", message: String(e) });
-              });
-            }
+            const provisioned = await provisionAccount({
+              email,
+              name: session.customer_details?.name ?? null,
+              loginUrl: `${req.nextUrl.origin}/login`,
+            });
+            userId = provisioned.userId;
+            createdNewUser = provisioned.createdNewUser;
           }
         }
 

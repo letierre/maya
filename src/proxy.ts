@@ -8,6 +8,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 const API_ALLOW = [
   "/api/subscription",
   "/api/stripe",
+  "/api/kiwify",
   "/api/preferences",
   "/api/check-ins",
   "/api/geo",
