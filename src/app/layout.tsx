@@ -51,18 +51,25 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="h-full overflow-hidden flex flex-col">
-        {/* Guarda contra falha intermitente de CSS: se o chunk do globals.css
-            (Tailwind + variáveis de tema em :root) não carregar — por build
-            cache corrompido no Vercel ou por uma falha de rede no Wi-Fi — a
-            tela renderiza "pelada" (fonte serifada, cor/layout sumidos, faixa
-            de degradê do iOS no topo). Este script detecta a ausência da
-            variável --maya-primary e faz UMA recarga com cache-busting por
-            sessão, para o app se auto-recuperar sem o usuário precisar
-            atualizar manualmente. */}
+        {/* Guarda contra falha intermitente de CSS: se os <link rel="stylesheet">
+            do globals.css (Tailwind + variáveis de tema em :root) não carregarem
+            — falha de rede no Wi-Fi ou 404 transitório no CDN — a tela renderiza
+            "pelada" (fonte serifada, cor/layout sumidos, faixa de degradê do iOS
+            no topo). O browser NÃO re-tenta stylesheet que falhou; este script
+            faz polling da variável --maya-primary (independe do evento `load`,
+            que não dispara quando um pedido fica pendurado) e, se o CSS não
+            aplicar em ~6s, recarrega com cache-busting até 3x por sessão — o
+            mesmo efeito de o usuário navegar para outra tela manualmente. */}
         <script
           dangerouslySetInnerHTML={{
             __html: `(function () {
-  var KEY = "maya_css_retry";
+  var KEY = "maya_css_retries";
+  var MAX = 3;
+  var POLL = 400;
+  var DEADLINE = 6000;
+  var started = Date.now();
+  var scheduled = false;
+
   function cssOk() {
     try {
       return !!getComputedStyle(document.documentElement).getPropertyValue("--maya-primary").trim();
@@ -70,22 +77,27 @@ export default function RootLayout({
       return true;
     }
   }
-  function run() {
-    if (cssOk()) {
-      try { sessionStorage.removeItem(KEY); } catch (e) {}
-      return;
-    }
-    try {
-      if (sessionStorage.getItem(KEY)) return;
-      sessionStorage.setItem(KEY, "1");
-    } catch (e) {
-      return;
-    }
-    var sep = location.search ? "&" : "?";
-    location.replace(location.pathname + location.search + sep + "cssretry=" + Date.now());
+  function budget() {
+    try { return parseInt(sessionStorage.getItem(KEY) || "0", 10) || 0; } catch (e) { return 0; }
   }
-  if (document.readyState === "complete") setTimeout(run, 300);
-  else window.addEventListener("load", function () { setTimeout(run, 300); });
+  function setBudget(n) {
+    try { sessionStorage.setItem(KEY, String(n)); } catch (e) {}
+  }
+  function reload() {
+    if (scheduled) return;
+    var n = budget();
+    if (n >= MAX) return;
+    scheduled = true;
+    setBudget(n + 1);
+    var sep = location.search ? "&" : "?";
+    location.replace(location.pathname + location.search + sep + "cssretry=" + (n + 1) + "&t=" + Date.now());
+  }
+  function tick() {
+    if (cssOk()) { setBudget(0); return; }
+    if (Date.now() - started >= DEADLINE) { reload(); return; }
+    setTimeout(tick, POLL);
+  }
+  tick();
 })();`,
           }}
         />
