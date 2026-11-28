@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import { Plus, CheckCircle2, Shield, Trophy, AlertOctagon, Pencil, Trash2, X } from "lucide-react";
+import { Plus, CheckCircle2, Shield, Trophy, AlertOctagon, Pencil, Trash2, X, Calendar } from "lucide-react";
 import { useTranslation } from "@/lib/useTranslation";
 import { MayaAvatar } from "@/components/MayaAvatar";
 
@@ -19,6 +19,12 @@ const inputS: React.CSSProperties = {
   background: "#0B0B10", color: "#e0d6ff", fontSize: 14,
   fontFamily: "inherit", outline: "none",
 };
+
+// Formata uma data limite (YYYY-MM-DD) como dd/mm/aaaa.
+function fmtDate(d: string): string {
+  const [y, m, day] = d.split("-");
+  return `${day}/${m}/${y}`;
+}
 
 // Campo de texto que quebra linha e cresce verticalmente conforme o conteúdo.
 function AutoTextarea({ value, onChange, placeholder, style, autoFocus }: {
@@ -65,6 +71,7 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
   const [draftGuardian, setDraftGuardian] = useState("");
   const [draftReward, setDraftReward] = useState("");
   const [draftPunishment, setDraftPunishment] = useState("");
+  const [draftTargetDate, setDraftTargetDate] = useState("");
   const [draftStages, setDraftStages] = useState<{ id: string; title: string }[]>([]);
   const [draftActions, setDraftActions] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<{ kind: "stage" | "action"; id: string } | null>(null);
@@ -134,6 +141,7 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
     setDraftGuardian(goal.guardian_name || "");
     setDraftReward(goal.reward || "");
     setDraftPunishment(goal.punishment || "");
+    setDraftTargetDate(goal.target_date || "");
     setDraftStages((goal.goal_stages || []).map((s: any) => ({ id: s.id, title: s.title || "" })));
     const acts: Record<string, string> = {};
     for (const s of goal.goal_stages || []) for (const a of s.goal_actions || []) acts[a.id] = a.title || "";
@@ -154,6 +162,7 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
           guardian_name: draftGuardian.trim() || null,
           reward: draftReward.trim() || null,
           punishment: draftPunishment.trim() || null,
+          target_date: draftTargetDate || null,
         }),
       });
 
@@ -258,6 +267,11 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
             <AutoTextarea value={draftGuardian} onChange={e => setDraftGuardian(e.target.value)} placeholder={t("goal_guardiao")} style={{ marginBottom: 8 }} />
             <AutoTextarea value={draftReward} onChange={e => setDraftReward(e.target.value)} placeholder={t("goal_recompensa")} style={{ marginBottom: 8 }} />
             <AutoTextarea value={draftPunishment} onChange={e => setDraftPunishment(e.target.value)} placeholder={t("goal_punicao")} style={{ marginBottom: 8 }} />
+            <div style={{ marginBottom: 8 }}>
+              <label style={{ fontSize: 10, color: "#9e96b5", marginBottom: 6, display: "block" }}>{t("ag_data_limite")}</label>
+              <input type="date" value={draftTargetDate} onChange={e => setDraftTargetDate(e.target.value)}
+                style={{ ...inputS, minWidth: 0, WebkitAppearance: "none", appearance: "none" }} />
+            </div>
           </>
         ) : (
           <>
@@ -282,6 +296,11 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
               {goal.punishment && (
                 <span style={{ padding: "4px 10px", borderRadius: 9999, fontSize: 10, fontWeight: 600, background: "rgba(255,92,92,0.1)", color: "#FF5C5C", display: "flex", alignItems: "center", gap: 4 }}>
                   <AlertOctagon size={10} /> {goal.punishment}
+                </span>
+              )}
+              {goal.target_date && (
+                <span style={{ padding: "4px 10px", borderRadius: 9999, fontSize: 10, fontWeight: 600, background: "rgba(124,92,255,0.12)", color: "#A78BFA", display: "flex", alignItems: "center", gap: 4 }}>
+                  <Calendar size={10} /> {fmtDate(goal.target_date)}
                 </span>
               )}
             </div>

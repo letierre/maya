@@ -11,7 +11,7 @@ import {
 import { getLocalDate } from "@/lib/utils";
 import { celebrate } from "@/lib/celebrate";
 import { isRepeatingItem, repeatMatches, dedupeByDateTitle, occKey, seriesDeleteParams } from "@/lib/agenda-repeat";
-import { AREA_CONFIG } from "@/lib/planejamento-constants";
+import { AREA_CONFIG, AREA_ICON_IMAGES } from "@/lib/planejamento-constants";
 import type { AgendaItem, EisenhowerPriority, TaskArea } from "@/types";
 import { MetasPanel } from "@/components/MetasPanel";
 import { PlanejamentoPanel } from "@/components/PlanejamentoPanel";
@@ -275,6 +275,9 @@ function AgendaPage() {
   const [editingItem, setEditingItem] = useState<AgendaItem | null>(null);
   const [deleteDialog, setDeleteDialog] = useState<AgendaItem | null>(null);
   const [repeatScopeDialog, setRepeatScopeDialog] = useState<{ body: Record<string, unknown> } | null>(null);
+  // Escopo que o usuário acabou de clicar no diálogo de repetição — dá um breve
+  // destaque visual no botão antes de aplicar (evita o "sumiu e já aplicou" seco).
+  const [repeatPending, setRepeatPending] = useState<"this" | "future" | "all" | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDone, setEditDone] = useState(false);
   const [editDate, setEditDate] = useState("");
@@ -290,12 +293,13 @@ function AgendaPage() {
   const [newEndTime, setNewEndTime] = useState("10:00");
   const [newDescription, setNewDescription] = useState("");
   const [newColor, setNewColor] = useState("#7C5CFF");
+  const [colorOpen, setColorOpen] = useState(false);
   const [newArea, setNewArea] = useState<TaskArea | "">("");
   const [newRepeat, setNewRepeat] = useState("none");
   const [newNotify, setNewNotify] = useState<number | null>(null);
   const [newDueDate, setNewDueDate] = useState("");
   const [newLinkedGoalId, setNewLinkedGoalId] = useState("");
-  const [newShowInHub, setNewShowInHub] = useState(true);
+  const [newShowInHub, setNewShowInHub] = useState(false);
   const [newOpen, setNewOpen] = useState(false); // tarefa "em aberto" (sem dia)
   const [saving, setSaving] = useState(false);
   const [activeGoals, setActiveGoals] = useState<any[]>([]);
@@ -395,10 +399,14 @@ function AgendaPage() {
         }
         setSaving(false);
         setRepeatScopeDialog(null);
+        setRepeatPending(null);
         return;
       } else {
-        // Cria uma cópia avulsa só para esta data
+        // Cria uma cópia avulsa só para esta data — sem herdar a repetição
+        // da série (senão "apenas este" virava uma nova série e criava
+        // ocorrências nos próximos dias).
         delete body.id;
+        body.repeat_type = "none";
         // Se título, data ou horário mudou, a ocorrência original desta data
         // precisa ser marcada como excluída — senão continua aparecendo ao lado
         // da nova (chave diferente, vira duplicata).
@@ -441,6 +449,14 @@ function AgendaPage() {
     }
     setSaving(false);
     setRepeatScopeDialog(null);
+    setRepeatPending(null);
+  };
+
+  // Aplica o escopo escolhido após um breve destaque no botão clicado (~260ms).
+  const chooseRepeatScope = (scope: "this" | "future" | "all") => {
+    if (repeatPending || !repeatScopeDialog) return;
+    setRepeatPending(scope);
+    setTimeout(() => submitNewItem(repeatScopeDialog.body, scope), 260);
   };
 
   const closeNewItemModal = () => {
@@ -451,7 +467,8 @@ function AgendaPage() {
     setNewTitle(""); setNewEmoji(""); setNewPriority("importante_nao_urgente");
     setNewStartTime("09:00"); setNewEndTime("10:00");
     setNewDescription(""); setNewColor("#7C5CFF"); setNewArea("");
-    setNewRepeat("none"); setNewNotify(null); setNewDueDate(""); setNewLinkedGoalId(""); setNewShowInHub(true); setNewOpen(false);
+    setNewRepeat("none"); setNewNotify(null); setNewDueDate(""); setNewLinkedGoalId(""); setNewShowInHub(false); setNewOpen(false);
+    setColorOpen(false); setRepeatPending(null);
   };
 
   const openEditor = (item: AgendaItem) => {
@@ -728,8 +745,20 @@ function AgendaPage() {
         if (item.end_time) params.set("end_time", item.end_time);
         const res = await fetch(`/api/agenda?scope=occurrence&${params.toString()}`, { method: "DELETE" });
         if (res.ok) {
-          // Refetch to get clean data instead of manually patching state
-          fetchItems(selectedDate, true);
+          // Sincroniza o cache (sem refetch) removendo a ocorrência avulsa
+          // concluída — a regra da série volta a valer na reconstrução.
+          if (windowCacheRef.current) {
+            windowCacheRef.current = {
+              ...windowCacheRef.current,
+              all: windowCacheRef.current.all.filter(a =>
+                !(a.repeat_type === "none" && a.status === "concluida" &&
+                  a.date === occDate && a.title === item.title &&
+                  (a.start_time || null) === (occStart || null) &&
+                  (a.end_time || null) === (item.end_time || null))),
+            };
+            setItems(buildDayItems(windowCacheRef.current.all, selectedDate));
+            setWeekItems(buildWeekItems(windowCacheRef.current.all, selectedDate));
+          }
         } else {
           // Revert on failure so the UI doesn't show a state that wasn't saved.
           setItems(prev => prev.map(i => i.id === item.id ? { ...i, status: "concluida" } : i));
@@ -761,8 +790,20 @@ function AgendaPage() {
           }),
         });
         if (res.ok) {
-          // Refetch to get clean data instead of manually patching state
-          fetchItems(selectedDate, true);
+          // Sincroniza o cache (sem refetch) adicionando o registro avulso
+          // recém-criado — a reconstrução passa a exibir esta ocorrência como
+          // concluída. Fallback para refetch se a resposta não trouxer a linha.
+          const created = await res.json().catch(() => null);
+          if (windowCacheRef.current && created?.id) {
+            windowCacheRef.current = {
+              ...windowCacheRef.current,
+              all: [...windowCacheRef.current.all, created],
+            };
+            setItems(buildDayItems(windowCacheRef.current.all, selectedDate));
+            setWeekItems(buildWeekItems(windowCacheRef.current.all, selectedDate));
+          } else {
+            fetchItems(selectedDate, true);
+          }
         } else {
           // Revert on failure so the UI doesn't show a state that wasn't saved.
           setItems(prev => prev.map(i => i.id === item.id ? { ...i, status: item.status } : i));
@@ -1578,14 +1619,14 @@ function AgendaPage() {
                   fontFamily: "inherit", fontSize: 13, fontWeight: 700,
                   background: newItemType === "compromisso" ? "#7C5CFF" : "#1a1530",
                   color: newItemType === "compromisso" ? "#fff" : "#9e96b5",
-                }}>📅 {tr("ag_compromisso")}</button>
+                }}>{tr("ag_compromisso")}</button>
               <button type="button" onClick={() => setNewItemType("tarefa")}
                 style={{
                   flex: 1, padding: "10px 0", borderRadius: 12, border: 0, cursor: "pointer",
                   fontFamily: "inherit", fontSize: 13, fontWeight: 700,
                   background: newItemType === "tarefa" ? "#7C5CFF" : "#1a1530",
                   color: newItemType === "tarefa" ? "#fff" : "#9e96b5",
-                }}>☑️ {tr("ag_tarefa")}</button>
+                }}>{tr("ag_tarefa")}</button>
             </div>
 
             {/* Title */}
@@ -1636,7 +1677,11 @@ function AgendaPage() {
                         border: active ? "2px solid #7C5CFF" : "1px solid rgba(167,139,250,0.15)",
                         background: active ? "rgba(124,92,255,0.1)" : "#0B0B10",
                       }}>
-                      <span style={{ fontSize: 14 }}>{area?.emoji}</span>
+                      {AREA_ICON_IMAGES[a] ? (
+                        <img src={AREA_ICON_IMAGES[a]!} alt="" width={18} height={18} style={{ objectFit: "contain", borderRadius: 4 }} />
+                      ) : (
+                        <span style={{ fontSize: 14 }}>{area?.emoji}</span>
+                      )}
                       <span style={{ fontSize: 10, fontWeight: 600, color: active ? "#A78BFA" : "#9e96b5" }}>{tr(AREA_CONFIG[a].labelKey)}</span>
                     </button>
                   );
@@ -1677,13 +1722,14 @@ function AgendaPage() {
 
             {/* Cor + Prioridade (lado a lado) */}
             <div style={{ display: "flex", gap: 8, marginTop: 14, alignItems: "stretch" }}>
-              {/* Cor (dropdown) */}
+              {/* Cor (dropdown custom com bolinha de cada cor) */}
               <div style={{ position: "relative", flex: 1 }}>
-                <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, borderRadius: "50%", background: newColor, border: "1px solid rgba(255,255,255,0.3)", pointerEvents: "none", zIndex: 1 }} />
-                <select value={newColor} onChange={(e) => setNewColor(e.target.value)}
-                  style={{ ...modalInput, height: 44, paddingLeft: 34, appearance: "none", backgroundImage: selectChevronBg, backgroundRepeat: "no-repeat", backgroundPosition: "right 12px center", paddingRight: 30, cursor: "pointer" }}>
-                  {COLOR_OPTIONS.map(c => <option key={c.hex} value={c.hex}>{tr(c.key)}</option>)}
-                </select>
+                <button type="button" onClick={() => setColorOpen(true)}
+                  style={{ ...modalInput, height: 44, paddingLeft: 34, paddingRight: 30, appearance: "none", cursor: "pointer", display: "flex", alignItems: "center", textAlign: "left" }}>
+                  <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, borderRadius: "50%", background: newColor, border: "1px solid rgba(255,255,255,0.3)" }} />
+                  <span style={{ flex: 1, fontSize: 13, color: "#e0d6ff" }}>{tr(COLOR_OPTIONS.find(c => c.hex === newColor)?.key || "ag_cor_roxo")}</span>
+                  <ChevronDown size={14} color="#A78BFA" />
+                </button>
               </div>
 
               {/* Prioridade (dropdown) */}
@@ -1799,6 +1845,23 @@ function AgendaPage() {
                 }}>{saving ? tr("salvando") : editingId ? tr("ck_salvar_alteracoes") : tr("ag_adicionar")}</button>
             </div>
           </div>
+
+          {/* ── Seletor de cor (sheet com bolinha de cada cor) ── */}
+          {colorOpen && (
+            <div style={{ position: "fixed", inset: 0, zIndex: 230, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} onClick={() => setColorOpen(false)}>
+              <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 280, background: "#1a1530", borderRadius: 20, padding: 16, border: "1px solid rgba(167,139,250,0.25)" }}>
+                <p style={{ margin: "0 0 10px", fontSize: 12, fontWeight: 700, color: "#e0d6ff" }}>{tr("ag_cor")}</p>
+                {COLOR_OPTIONS.map(c => (
+                  <button key={c.hex} type="button" onClick={() => { setNewColor(c.hex); setColorOpen(false); }}
+                    style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "10px 8px", borderRadius: 10, background: newColor === c.hex ? "rgba(124,92,255,0.12)" : "transparent", border: 0, cursor: "pointer", fontFamily: "inherit", marginBottom: 2 }}>
+                    <span style={{ width: 16, height: 16, borderRadius: "50%", background: c.hex, border: "1px solid rgba(255,255,255,0.3)", flexShrink: 0 }} />
+                    <span style={{ flex: 1, textAlign: "left", fontSize: 13, color: "#e0d6ff", fontWeight: newColor === c.hex ? 700 : 500 }}>{tr(c.key)}</span>
+                    {newColor === c.hex && <CheckCircle2 size={15} color="#A78BFA" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1860,19 +1923,19 @@ function AgendaPage() {
               <MayaAvatar state="mini" size={40} />
             </div>
             <p style={{ margin: "0 0 18px", fontSize: 14, fontWeight: 600, color: "#e0d6ff", lineHeight: 1.5 }}>{tr("ag_editar_repete")}</p>
-            <button type="button" onClick={() => submitNewItem(repeatScopeDialog.body, "this")}
-              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: 0, background: "#7C5CFF", color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
-              {tr("ag_apenas_este")}
+            <button type="button" onClick={() => chooseRepeatScope("this")} disabled={repeatPending !== null}
+              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: 0, background: repeatPending === "this" ? "#8F72FF" : "#7C5CFF", color: "#fff", fontSize: 14, fontWeight: 700, cursor: repeatPending ? "default" : "pointer", fontFamily: "inherit", opacity: repeatPending && repeatPending !== "this" ? 0.5 : 1, transform: repeatPending === "this" ? "scale(0.97)" : "none", transition: "background .15s, transform .15s, opacity .15s" }}>
+              {repeatPending === "this" ? "…" : tr("ag_apenas_este")}
             </button>
-            <button type="button" onClick={() => submitNewItem(repeatScopeDialog.body, "future")}
-              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "rgba(167,139,250,0.06)", color: "#e0d6ff", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
-              {tr("ag_este_seguintes")}
+            <button type="button" onClick={() => chooseRepeatScope("future")} disabled={repeatPending !== null}
+              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: repeatPending === "future" ? "rgba(124,92,255,0.22)" : "rgba(167,139,250,0.06)", color: "#e0d6ff", fontSize: 14, fontWeight: 600, cursor: repeatPending ? "default" : "pointer", fontFamily: "inherit", opacity: repeatPending && repeatPending !== "future" ? 0.5 : 1, transform: repeatPending === "future" ? "scale(0.97)" : "none", transition: "background .15s, transform .15s, opacity .15s" }}>
+              {repeatPending === "future" ? "…" : tr("ag_este_seguintes")}
             </button>
-            <button type="button" onClick={() => submitNewItem(repeatScopeDialog.body, "all")}
-              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "rgba(167,139,250,0.06)", color: "#e0d6ff", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
-              {tr("ag_todos_passado_futuro")}
+            <button type="button" onClick={() => chooseRepeatScope("all")} disabled={repeatPending !== null}
+              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: repeatPending === "all" ? "rgba(124,92,255,0.22)" : "rgba(167,139,250,0.06)", color: "#e0d6ff", fontSize: 14, fontWeight: 600, cursor: repeatPending ? "default" : "pointer", fontFamily: "inherit", opacity: repeatPending && repeatPending !== "all" ? 0.5 : 1, transform: repeatPending === "all" ? "scale(0.97)" : "none", transition: "background .15s, transform .15s, opacity .15s" }}>
+              {repeatPending === "all" ? "…" : tr("ag_todos_passado_futuro")}
             </button>
-            <button type="button" onClick={() => setRepeatScopeDialog(null)}
+            <button type="button" onClick={() => { setRepeatPending(null); setRepeatScopeDialog(null); }}
               style={{ width: "100%", padding: "10px 0", borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "transparent", color: "#9e96b5", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
               {tr("cancelar")}
             </button>
@@ -1926,6 +1989,7 @@ function ListView({ allWeekTasks, compromissos, selectedDate, setAllWeekTasks, r
   const [movingId, setMovingId] = useState<string | null>(null);
   const [deleteOpts, setDeleteOpts] = useState<any | null>(null);
   const [repeatEditDialog, setRepeatEditDialog] = useState<{ item: any; title: string; newDate: string; statusChanged: boolean; editDone: boolean; newStatus: string; originalDate: string } | null>(null);
+  const [repeatEditPending, setRepeatEditPending] = useState<"this" | "future" | "all" | null>(null);
   const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<{ onOk: () => void } | null>(null);
 
   const refreshGoals = () => {
@@ -2227,8 +2291,15 @@ function ListView({ allWeekTasks, compromissos, selectedDate, setAllWeekTasks, r
     toast.success(dayChanged ? tr("ag_movida_para", { date: shortDate(editDate) }) : (isWeeklyOpen && editDone ? tr("ag_toast_concluida_hoje", { title: editTitle.trim() }) : tr("ag_alteracoes_salvas")));
   };
 
+  const chooseRepeatEditScope = (scope: "this" | "future" | "all") => {
+    if (repeatEditPending || !repeatEditDialog) return;
+    setRepeatEditPending(scope);
+    setTimeout(() => finishRepeatEdit(repeatEditDialog, scope), 260);
+  };
+
   const finishRepeatEdit = async (d: { item: any; title: string; newDate: string; statusChanged: boolean; editDone: boolean; newStatus: string; originalDate: string }, scope: "all" | "this" | "future") => {
     setRepeatEditDialog(null);
+    setRepeatEditPending(null);
     const ruleId = (d.item as any)._origId || d.item.id;
     if (scope === "all") {
       // Aplica a todos: PATCH na regra sem mudar a data (mudar a data truncaria
@@ -2637,19 +2708,19 @@ function ListView({ allWeekTasks, compromissos, selectedDate, setAllWeekTasks, r
               <MayaAvatar state="mini" size={40} />
             </div>
             <p style={{ margin: "0 0 18px", fontSize: 14, fontWeight: 600, color: "#e0d6ff", lineHeight: 1.5 }}>{tr("ag_editar_repete")}</p>
-            <button type="button" onClick={() => finishRepeatEdit(repeatEditDialog, "this")}
-              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: 0, background: "#7C5CFF", color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
-              {tr("ag_apenas_este")}
+            <button type="button" onClick={() => chooseRepeatEditScope("this")} disabled={repeatEditPending !== null}
+              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: 0, background: repeatEditPending === "this" ? "#8F72FF" : "#7C5CFF", color: "#fff", fontSize: 14, fontWeight: 700, cursor: repeatEditPending ? "default" : "pointer", fontFamily: "inherit", opacity: repeatEditPending && repeatEditPending !== "this" ? 0.5 : 1, transform: repeatEditPending === "this" ? "scale(0.97)" : "none", transition: "background .15s, transform .15s, opacity .15s" }}>
+              {repeatEditPending === "this" ? "…" : tr("ag_apenas_este")}
             </button>
-            <button type="button" onClick={() => finishRepeatEdit(repeatEditDialog, "future")}
-              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "rgba(167,139,250,0.06)", color: "#e0d6ff", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
-              {tr("ag_este_seguintes")}
+            <button type="button" onClick={() => chooseRepeatEditScope("future")} disabled={repeatEditPending !== null}
+              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: repeatEditPending === "future" ? "rgba(124,92,255,0.22)" : "rgba(167,139,250,0.06)", color: "#e0d6ff", fontSize: 14, fontWeight: 600, cursor: repeatEditPending ? "default" : "pointer", fontFamily: "inherit", opacity: repeatEditPending && repeatEditPending !== "future" ? 0.5 : 1, transform: repeatEditPending === "future" ? "scale(0.97)" : "none", transition: "background .15s, transform .15s, opacity .15s" }}>
+              {repeatEditPending === "future" ? "…" : tr("ag_este_seguintes")}
             </button>
-            <button type="button" onClick={() => finishRepeatEdit(repeatEditDialog, "all")}
-              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "rgba(167,139,250,0.06)", color: "#e0d6ff", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
-              {tr("ag_todos_passado_futuro")}
+            <button type="button" onClick={() => chooseRepeatEditScope("all")} disabled={repeatEditPending !== null}
+              style={{ width: "100%", padding: "12px 0", marginBottom: 8, borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: repeatEditPending === "all" ? "rgba(124,92,255,0.22)" : "rgba(167,139,250,0.06)", color: "#e0d6ff", fontSize: 14, fontWeight: 600, cursor: repeatEditPending ? "default" : "pointer", fontFamily: "inherit", opacity: repeatEditPending && repeatEditPending !== "all" ? 0.5 : 1, transform: repeatEditPending === "all" ? "scale(0.97)" : "none", transition: "background .15s, transform .15s, opacity .15s" }}>
+              {repeatEditPending === "all" ? "…" : tr("ag_todos_passado_futuro")}
             </button>
-            <button type="button" onClick={() => setRepeatEditDialog(null)}
+            <button type="button" onClick={() => { setRepeatEditPending(null); setRepeatEditDialog(null); }}
               style={{ width: "100%", padding: "10px 0", borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "transparent", color: "#9e96b5", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
               {tr("cancelar")}
             </button>

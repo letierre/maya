@@ -27,6 +27,7 @@ export function GoalCreateSheet({ onClose, onCreated, initialArea, source }: {
   const [reward, setReward] = useState("");
   const [punishment, setPunishment] = useState("");
   const [firstStage, setFirstStage] = useState("");
+  const [targetDate, setTargetDate] = useState("");
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
@@ -43,7 +44,8 @@ export function GoalCreateSheet({ onClose, onCreated, initialArea, source }: {
         guardian_name: guardianName.trim() || null,
         reward: reward.trim() || null,
         punishment: punishment.trim() || null,
-        first_stage_title: firstStage.trim(),
+        target_date: targetDate || null,
+        first_stage: firstStage.trim(),
         source: source || "metas",
       }),
     });
@@ -102,6 +104,11 @@ export function GoalCreateSheet({ onClose, onCreated, initialArea, source }: {
               </>
             )}
             <textarea value={why} onChange={e => setWhy(e.target.value)} placeholder={t("goal_porque_importa")} rows={2} style={{ ...inputS, marginTop: 12, resize: "none", height: 60 }} />
+            <div style={{ marginTop: 14 }}>
+              <label style={{ fontSize: 10, color: "#9e96b5", marginBottom: 6, display: "block" }}>{t("ag_data_limite")}</label>
+              <input type="date" value={targetDate} onChange={e => setTargetDate(e.target.value)}
+                style={{ ...inputS, minWidth: 0, WebkitAppearance: "none", appearance: "none" }} />
+            </div>
           </>
         )}
 

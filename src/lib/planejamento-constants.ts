@@ -20,6 +20,20 @@ export const ALL_AREAS = Object.keys(AREA_CONFIG) as TaskArea[];
 // As 8 áreas da vida (exclui "outros", removida da Roda da Vida)
 export const LIFE_AREAS = ALL_AREAS.filter((a) => a !== "outros");
 
+// Imagens da Roda da Vida para cada área — usadas no lugar dos emojis
+// genéricos no seletor de área da agenda (módulo hub dia).
+export const AREA_ICON_IMAGES: Record<TaskArea, string | null> = {
+  saude: "/emojis/Saude-emoji-roda-da-vida.png",
+  carreira: "/emojis/Carreira-emoji-roda-da-vida.png",
+  financas: "/emojis/Financas-emoji-roda-da-vida.png",
+  relacionamentos: "/emojis/Relacionamentos-emoji-roda-da-vida.png",
+  desenvolvimento: "/emojis/Mente-emoji-roda-da-vida.png",
+  familia: "/emojis/Familia-emoji-roda-da-vida.png",
+  lazer: "/emojis/Lazer-emoji-roda-da-vida.png",
+  espiritualidade: "/emojis/Espiritualidade-emoji-roda-da-vida.png",
+  outros: null,
+};
+
 export const AREA_LABELS: Record<TaskArea, string> = {
   saude: "Saúde", carreira: "Carreira", financas: "Finanças",
   relacionamentos: "Relac.", desenvolvimento: "Mente", familia: "Família",
