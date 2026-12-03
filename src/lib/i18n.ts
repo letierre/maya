@@ -931,7 +931,7 @@ const translations: Record<Lang, Record<string, string>> = {
     // Finanças
     fin_title: "Finanças",
     fin_subtitle: "Controle financeiro pessoal",
-    fin_saldo: "Saldo do mês",
+    fin_saldo: "Saldo acumulado",
     fin_receitas: "Receitas",
     fin_despesas: "Despesas",
     fin_orcamento: "Orçamento",
@@ -3667,7 +3667,7 @@ const translations: Record<Lang, Record<string, string>> = {
     // Finanças
     fin_title: "Finanzas",
     fin_subtitle: "Control financiero personal",
-    fin_saldo: "Saldo del mes",
+    fin_saldo: "Saldo acumulado",
     fin_receitas: "Ingresos",
     fin_despesas: "Gastos",
     fin_orcamento: "Presupuesto",
@@ -6449,7 +6449,7 @@ const translations: Record<Lang, Record<string, string>> = {
     // Finances
     fin_title: "Finances",
     fin_subtitle: "Personal finance control",
-    fin_saldo: "Month balance",
+    fin_saldo: "Accumulated balance",
     fin_receitas: "Income",
     fin_despesas: "Expenses",
     fin_orcamento: "Budget",

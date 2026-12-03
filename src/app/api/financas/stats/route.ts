@@ -40,5 +40,25 @@ export async function GET(req: NextRequest) {
   }
 
   const months = Array.from(totals.entries()).map(([month, v]) => ({ month, ...v }));
-  return NextResponse.json({ months });
+
+  // Saldo acumulado: receitas − despesas de TODOS os lançamentos até o fim do
+  // mês âncora. É o "dinheiro disponível" que rola de um mês para o outro
+  // (a sobra de novembro entra em dezembro).
+  const { data: allData, error: allError } = await supabase
+    .from("financial_transactions")
+    .select("type, amount")
+    .eq("user_id", user.id)
+    .lt("date", endExclusive);
+
+  if (allError) return NextResponse.json({ error: allError.message }, { status: 500 });
+
+  let receitasAcumuladas = 0;
+  let despesasAcumuladas = 0;
+  for (const t of (allData ?? [])) {
+    const amount = Number(t.amount) || 0;
+    if (t.type === "receita") receitasAcumuladas += amount;
+    else despesasAcumuladas += amount;
+  }
+
+  return NextResponse.json({ months, saldo_acumulado: receitasAcumuladas - despesasAcumuladas });
 }

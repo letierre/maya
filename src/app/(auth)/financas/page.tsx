@@ -329,6 +329,7 @@ export default function FinancasPage() {
   const [budgets, setBudgets] = useState<FinancialBudget[]>([]);
   const [recurringBudgets, setRecurringBudgets] = useState<FinancialRecurringBudget[]>([]);
   const [stats, setStats] = useState<MonthStat[]>([]);
+  const [saldoAcumulado, setSaldoAcumulado] = useState<number | null>(null);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>("overview");
@@ -352,6 +353,7 @@ export default function FinancasPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setSaldoAcumulado(null); // evita mostrar saldo acumulado do mês anterior enquanto recarrega
     try {
       const [prefsRes, txRes, budgetRes, goalsRes, catsRes, recurRes, statsRes] = await Promise.all([
         fetch("/api/preferences").then((r) => r.json()),
@@ -368,6 +370,7 @@ export default function FinancasPage() {
       if (Array.isArray(budgetRes)) setBudgets(budgetRes);
       if (Array.isArray(recurRes)) setRecurringBudgets(recurRes);
       if (Array.isArray(statsRes?.months)) setStats(statsRes.months);
+      if (typeof statsRes?.saldo_acumulado === "number") setSaldoAcumulado(statsRes.saldo_acumulado);
       if (Array.isArray(goalsRes)) {
         setGoals(goalsRes.filter((g: Goal) => g.area === "financas" && (!g.source || g.source === "financas") && g.status === "ativa"));
       }
@@ -392,6 +395,10 @@ export default function FinancasPage() {
       const res = await fetch(`/api/financas/transactions/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error();
       setTransactions((prev) => prev.filter((t) => t.id !== id));
+      // Atualiza saldo acumulado + gráfico sem recarregar a tela inteira
+      const statsRes = await fetch(`/api/financas/stats?month=${currentMonth}`).then((r) => r.json()).catch(() => ({}));
+      if (typeof statsRes?.saldo_acumulado === "number") setSaldoAcumulado(statsRes.saldo_acumulado);
+      if (Array.isArray(statsRes?.months)) setStats(statsRes.months);
       toast.success(tFn(lang, "fin_tx_excluida"));
     } catch {
       toast.error(tFn(lang, "fin_erro_excluir_tx"));
@@ -418,7 +425,9 @@ export default function FinancasPage() {
   // ── Computed ──────────────────────────────────────────────────────────────
   const totalReceitas = transactions.filter((t) => t.type === "receita").reduce((s, t) => s + t.amount, 0);
   const totalDespesas = transactions.filter((t) => t.type === "despesa").reduce((s, t) => s + t.amount, 0);
-  const saldo = totalReceitas - totalDespesas;
+  // Saldo acumulado (soma desde o 1º lançamento até este mês) — a sobra de um
+  // mês entra no seguinte. Fallback para o saldo mensal se o stats não respondeu.
+  const saldo = saldoAcumulado ?? (totalReceitas - totalDespesas);
 
   const spendByCategory = mergeCats("despesa", hiddenCatIds, userCategories, customCat, subcatOverrides)
     .map((c) => ({
