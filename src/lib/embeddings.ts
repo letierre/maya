@@ -16,6 +16,7 @@ const VOYAGE_URL = "https://api.voyageai.com/v1/embeddings";
 const MODEL = "voyage-3-large";
 const BATCH = 64; // cabe folgado nos 10K tokens/min do tier gratuito
 const MAX_RETRIES = 6;
+const VOYAGE_TIMEOUT_MS = 15000; // evita fetch pendurado; acima disso é tratado como transitório
 
 function apiKey(): string {
   const k = process.env.VOYAGE_API_KEY || "";
@@ -39,6 +40,9 @@ async function voyageEmbed(
 ): Promise<number[][]> {
   let lastStatus = 0;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), VOYAGE_TIMEOUT_MS);
+
     let res: Response;
     try {
       res = await fetch(VOYAGE_URL, {
@@ -48,9 +52,19 @@ async function voyageEmbed(
           Authorization: `Bearer ${apiKey()}`,
         },
         body: JSON.stringify({ model: MODEL, input: inputs, input_type: inputType }),
+        signal: controller.signal,
       });
     } catch (err) {
+      // Erro de rede (DNS/TLS/conexão) OU timeout: transitório → tenta de novo
+      // com backoff. Antes isso lançava na hora e derrubava a escrita inteira;
+      // agora só falha de vez se persistir por todas as tentativas.
+      if (attempt < MAX_RETRIES) {
+        await sleep(Math.min(60000, 2000 * Math.pow(2, attempt)));
+        continue;
+      }
       throw new Error(`Voyage network error: ${String(err)}`);
+    } finally {
+      clearTimeout(timer);
     }
 
     if (res.ok) {
