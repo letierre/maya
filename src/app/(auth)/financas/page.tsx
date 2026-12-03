@@ -428,6 +428,8 @@ export default function FinancasPage() {
   // Saldo acumulado (soma desde o 1º lançamento até este mês) — a sobra de um
   // mês entra no seguinte. Fallback para o saldo mensal se o stats não respondeu.
   const saldo = saldoAcumulado ?? (totalReceitas - totalDespesas);
+  // Quanto veio de meses anteriores (sobra acumulada até o fim do mês passado).
+  const carryover = saldoAcumulado != null ? saldoAcumulado - (totalReceitas - totalDespesas) : null;
 
   const spendByCategory = mergeCats("despesa", hiddenCatIds, userCategories, customCat, subcatOverrides)
     .map((c) => ({
@@ -543,6 +545,12 @@ export default function FinancasPage() {
             }}>
               {fmt(saldo, currency)}
             </p>
+            {carryover != null && carryover !== 0 && (
+              <p style={{ margin: "6px 0 0", fontSize: 11, fontWeight: 600, color: "rgba(255,255,255,0.5)" }}>
+                {tFn(lang, "fin_sobra_anterior")}{" "}
+                <span style={{ color: carryover >= 0 ? GREEN : RED }}>{carryover >= 0 ? "+" : ""}{fmt(carryover, currency)}</span>
+              </p>
+            )}
           </div>
 
           {/* Receitas / Despesas pills */}
