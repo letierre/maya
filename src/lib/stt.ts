@@ -28,7 +28,7 @@ export async function transcribeAudio(
 
   let response: Response;
   const controller = new AbortController();
-  const STT_TIMEOUT_MS = 45000; // áudio longo ainda cabe; evita pendurar o request
+  const STT_TIMEOUT_MS = 90000; // áudio de ~3min cabe; a rota de voz tem maxDuration 120s
   const timer = setTimeout(() => controller.abort(), STT_TIMEOUT_MS);
   try {
     response = await fetch(url, {

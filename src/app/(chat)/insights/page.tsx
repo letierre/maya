@@ -907,7 +907,9 @@ export default function MayaChatPage() {
       voiceStreamRef.current = stream;
       setRecordingStream(stream);
       const mime = pickVoiceMime();
-      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      // Bitrate fixo baixo (48kbps) p/ voz: um áudio longo (ex.: 3min) fica ~1.2MB,
+      // longe do limite de body da Vercel (4.5MB) e mais rápido de subir/transcrever.
+      const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 48000 });
       mediaRecorderRef.current = rec;
       audioChunksRef.current = [];
       rec.ondataavailable = (e) => {
