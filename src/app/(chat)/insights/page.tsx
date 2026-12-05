@@ -57,6 +57,9 @@ async function persistWithRetry(
 }
 
 const CHAT_CACHE_KEY = "maya_chat";
+// Identifica a mensagem efêmera da home injetada no chat — o X do quote
+// ("Respondendo à Maya") precisa removê-la do corpo da conversa, não só da seção.
+const HOME_CONTEXT_ID = "home-context";
 
 // Feature flag: ligação em tempo real (voz full-duplex). Escondida por enquanto;
 // para liberar, setar NEXT_PUBLIC_ENABLE_MAYA_CALL=true no build/redeploy.
@@ -488,6 +491,7 @@ export default function MayaChatPage() {
               date: formatDate(),
               createdAt: Date.now(),
               synced: false, // efêmero: não vai para o banco (assistant é server-side)
+              clientId: HOME_CONTEXT_ID,
             };
             initialMessages = [...serverMsgs, contextEntry];
             // Não persiste aqui: mensagens "assistant" são gravadas só server-side.
@@ -1693,7 +1697,11 @@ export default function MayaChatPage() {
             </div>
             <button
               type="button"
-              onClick={() => setReplyTo(null)}
+              onClick={() => {
+                setReplyTo(null);
+                // Remove também a bolha efêmera da home do corpo do chat.
+                setMessages((prev) => prev.filter((m) => m.clientId !== HOME_CONTEXT_ID));
+              }}
               className="size-6 shrink-0 inline-flex items-center justify-center rounded-full border-0 cursor-pointer"
               style={{ background: "rgba(0,0,0,0.35)", color: "#fff" }}
               aria-label={t("remover_item")}
