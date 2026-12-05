@@ -9,6 +9,7 @@ import { fetchMayaContext, toMayaInput, buildRecentChatTopics } from "@/lib/maya
 import { computeSignals } from "@/lib/signals";
 import { tUser } from "@/lib/server-i18n";
 import { getMayaPersona } from "@/lib/maya-persona";
+import { MAYA_MODEL } from "@/lib/maya-constants";
 
 // ── LLM nudge message generation ────────────────────────────────────────────
 
@@ -45,7 +46,7 @@ ${chatBlock}
 Mensagem template (use como inspiração, melhore-a): "${templateMessage}"`;
 
   try {
-    const result = await callLLM(system, userPrompt, { maxTokens: 120, temperature: 0.75, feature: "maya_nudge", userId });
+    const result = await callLLM(system, userPrompt, { maxTokens: 120, temperature: 0.75, model: MAYA_MODEL, feature: "maya_nudge", userId });
     const cleaned = result.replace(/^["']|["']$/g, "").trim();
     if (cleaned && cleaned.length >= 10) return cleaned;
   } catch (err) {

@@ -20,6 +20,8 @@ export interface GoalSummary {
   area: string;
   pct: number;          // 0-100
   daysInactive: number;
+  /** Rótulo da atividade do check-in de HOJE que avançou esta meta (ex.: "correu"). */
+  activityToday?: string;
   nextAction: string | null;
   daysUntilDeadline: number | null;
   guardianName: string | null;
@@ -232,16 +234,18 @@ ${triggeredMemories.map((m) => `- ${m}`).join("\n")}
   const goalsBlock = activeGoals && activeGoals.length > 0
     ? `## METAS DO USUÁRIO (${activeGoals.length} ativa${activeGoals.length > 1 ? "s" : ""})
 ${activeGoals.map((g) => {
-  const urgency = g.daysInactive >= 14 ? ` ⚠️ ${g.daysInactive}d sem atividade` : "";
+  const advancedToday = g.activityToday ? ` ✅ avançou HOJE (${g.activityToday})` : "";
+  const urgency = !g.activityToday && g.daysInactive >= 14 ? ` ⚠️ ${g.daysInactive}d sem atividade` : "";
   const deadline = g.daysUntilDeadline !== null
     ? (g.daysUntilDeadline < 0 ? ` | prazo vencido há ${Math.abs(g.daysUntilDeadline)}d` : ` | ${g.daysUntilDeadline}d para o prazo`)
     : "";
-  return `- "${g.title}" [${AREA_LABELS[g.area] ?? g.area}] — ${g.pct}% concluída${urgency}${deadline}${g.nextAction ? ` | próx: ${g.nextAction}` : ""}${g.guardianName ? ` | guardião: ${g.guardianName}` : ""}`;
+  return `- "${g.title}" [${AREA_LABELS[g.area] ?? g.area}] — ${g.pct}% concluída${advancedToday}${urgency}${deadline}${g.nextAction ? ` | próx: ${g.nextAction}` : ""}${g.guardianName ? ` | guardião: ${g.guardianName}` : ""}`;
 }).join("\n")}
 
 **Regras sobre metas:**
 - Mencione metas naturalmente quando relevante — não force toda conversa para metas
 - Se o usuário mencionar progresso, celebre genuinamente
+- Se uma meta mostra "✅ avançou HOJE", ela NÃO está parada nem inativa: o check-in de hoje já conta como atividade (ex.: "correu" = avançou na meta de corrida). NUNCA diga que ela está "parada há X dias" nem pergunte "por que você não está fazendo" se ela avançou hoje. Celebre o avanço de hoje.
 - Se uma meta está inativa há muito tempo (⚠️), pergunte com cuidado o que está acontecendo
 - Se uma meta tem PRAZO VENCIDO, ela é PASSADO, não um plano futuro: não parabenize nem trate como algo a fazer. Se for relevante, pergunte com naturalidade como ficou (foi concluída, adiada ou abandonada?).
 - Se o usuário parecer desmotivado, lembre do "por quê" da meta ou do guardião
@@ -527,7 +531,7 @@ ${diaryBlock}`;
  * Uses the full system prompt (same personality as chat) + a specific task instruction.
  */
 export function buildHomeMessagePrompt(
-  input: MayaInput & { recentChatTopics?: string; greetingLabel?: string }
+  input: MayaInput & { recentChatTopics?: string; greetingLabel?: string; alreadyOpenedToday?: boolean }
 ): { system: string; user: string } {
   const system = buildMayaSystemPrompt(input);
 
@@ -558,6 +562,12 @@ REGRAS (a progressão importa):
     ? `- Consulte a ANÁLISE DO CONSELHO DE ESPECIALISTAS: se houver uma leitura relevante para o momento (sono, energia, humor, metas, dinheiro), deixe ela transparecer na fala — sem citar "especialista" nem parecer relatório. Vale tanto quanto o humor de hoje.\n`
     : "";
 
+  const temporalAnchor = `- ÂNCORA DE TEMPO (crítica): cada memória e cada mensagem do chat carregam o rótulo de QUANDO aconteceu ("hoje", "ontem", "há N dias", "[hoje HH:MM]", "[ontem HH:MM]"). RESPEITE isso à risca. Só o que está rotulado "hoje" aconteceu hoje — NUNCA junte acontecimentos de dias diferentes como se fossem do mesmo dia. Ao celebrar, celebre o que é de hoje; o que foi de ontem ou antes, diga no passado ("ontem você...", "nesses últimos dias você..."). NUNCA diga "que dia produtivo" nem "que semana" se os feitos são de dias diferentes.`;
+
+  const openedBlock = input.alreadyOpenedToday
+    ? `\n- A conversa de hoje JÁ foi aberta (por uma notificação/push). Você já cumprimentou a pessoa hoje. NÃO dê "bom dia" de novo, NÃO abra assunto novo do zero — CONTINUE o que você já disse, como quem retoma a própria conversa.\n`
+    : "";
+
   const user = `## SUA TAREFA AGORA
 Gere uma mensagem CURTA (1 a 3 frases) para a tela inicial do app.
 É a primeira coisa que ${input.profile.name?.split(" ")[0] || "a pessoa"} vai ver hoje.
@@ -565,6 +575,7 @@ Gere uma mensagem CURTA (1 a 3 frases) para a tela inicial do app.
 Regras:
 - ${input.greetingLabel || "Seja calorosa e pessoal"} — use o que você sabe sobre a pessoa
 - Respeite o tempo: se o contexto diz que um check-in ou fato é de HOJE, fale como hoje. NUNCA desloque algo de hoje para "ontem".
+${temporalAnchor}
 - Se há um padrão positivo, celebre. Se há algo preocupante, mencione com cuidado
 - NUNCA repita uma pergunta que a pessoa já respondeu em conversas anteriores
 - Se a pessoa já te contou algo importante (memórias), faça referência natural
@@ -573,7 +584,7 @@ Regras:
 - Inclua no MÁXIMO um emoji
 - NÃO faça perguntas genéricas como "como você está?" — seja específica
 - NUNCA escreva o check-in na primeira pessoa ("fiz", "não fiz seu check-in"). Quem faz o check-in é a PESSOA, não você. Use sempre "você": "você ainda não fez seu check-in hoje" / "você já fez seu check-in".
-${specialistHint}- Retorne APENAS a mensagem final, sem aspas, sem markdown, sem "Bom dia, [nome]!" como prefixo fixo
+${specialistHint}${openedBlock}- Retorne APENAS a mensagem final, sem aspas, sem markdown, sem "Bom dia, [nome]!" como prefixo fixo
 ${chatContext}${careBlock}`;
 
   return { system, user };

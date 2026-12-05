@@ -240,8 +240,39 @@ export async function fetchMayaContext(
 
 // ── Mapeamentos unificados ──────────────────────────────────────────
 
-/** Resumo de metas ativas (unifica os 3 cálculos anteriores; usa `target_date`). */
-export function buildGoalSummaries(rawGoals: Record<string, unknown>[]): GoalSummary[] {
+/** Ponte check-in ↔ meta: identifica qual atividade física do check-in de HOJE
+ *  corresponde a uma meta ativa (pelo título). Devolve o rótulo da atividade
+ *  ("correu", "caminhou", "musculação") ou null. Usa o mesmo vocabulário dos
+ *  "positives" do check-in (buildCheckInRecord). */
+const EXERCISE_HINTS: Array<{ positive: string; re: RegExp }> = [
+  { positive: "correu", re: /corr|corrid|run/i },
+  { positive: "caminhou", re: /caminh|walk/i },
+  { positive: "musculação", re: /muscul|academia|forç|forc|trein|strength/i },
+];
+
+function goalActivityMatch(title: string, positives: string[]): string | null {
+  if (positives.length === 0) return null;
+  const t = title.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+  // Atividade específica nomeada no título da meta.
+  for (const { positive, re } of EXERCISE_HINTS) {
+    if (positives.includes(positive) && re.test(t)) return positive;
+  }
+
+  // Meta genérica de exercício/atividade física: qualquer exercício de hoje conta.
+  if (/exerc|atividad|trein|academia/i.test(t)) {
+    if (positives.includes("correu")) return "correu";
+    if (positives.includes("caminhou")) return "caminhou";
+    if (positives.includes("musculação")) return "musculação";
+    if (positives.includes("exercício")) return "exercício";
+  }
+  return null;
+}
+
+/** Resumo de metas ativas (unifica os 3 cálculos anteriores; usa `target_date`).
+ *  `todayPositives` são as atividades do check-in de HOJE — se uma meta foi
+ *  trabalhada hoje, `daysInactive` zera e `activityToday` marca o avanço. */
+export function buildGoalSummaries(rawGoals: Record<string, unknown>[], todayPositives: string[] = []): GoalSummary[] {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -260,7 +291,8 @@ export function buildGoalSummaries(rawGoals: Record<string, unknown>[]): GoalSum
     }
     const lastActive = new Date(Math.max(...timestamps));
     lastActive.setHours(0, 0, 0, 0);
-    const daysInactive = Math.floor((today.getTime() - lastActive.getTime()) / 86_400_000);
+    const activityToday = goalActivityMatch(g.title as string, todayPositives);
+    const daysInactive = activityToday ? 0 : Math.floor((today.getTime() - lastActive.getTime()) / 86_400_000);
 
     let nextAction: string | null = null;
     for (const s of stages) {
@@ -280,6 +312,7 @@ export function buildGoalSummaries(rawGoals: Record<string, unknown>[]): GoalSum
       area: g.area as string,
       pct,
       daysInactive,
+      activityToday: activityToday ?? undefined,
       nextAction,
       daysUntilDeadline,
       guardianName: (g.guardian_name as string) || null,
@@ -399,6 +432,11 @@ export function toMayaInput(ctx: MayaContext, p: MayaInputProfile): MayaInput {
   // `ctx.prefs` é a linha `user_preferences` (`{ context: {...} }`); o contexto
   // real (perfil, porquês, cache de nudge/home) vive dentro de `context`.
   const context = (ctx.prefs?.context ?? {}) as Record<string, unknown>;
+
+  // Atividades do check-in de HOJE — alimentam a ponte check-in ↔ meta.
+  const todayCheckIn = p.currentDate ? ctx.checkIns.find((c) => c.date === p.currentDate) : undefined;
+  const todayPositives = todayCheckIn ? buildCheckInRecord(todayCheckIn, p.gender, p.tz).positives : [];
+
   return {
     profile: {
       name: p.name,
@@ -424,7 +462,7 @@ export function toMayaInput(ctx: MayaContext, p: MayaInputProfile): MayaInput {
     streak: computeStreak(ctx.checkIns),
     currentHour: p.currentHour,
     currentDate: p.currentDate,
-    activeGoals: buildGoalSummaries(ctx.rawGoals),
+    activeGoals: buildGoalSummaries(ctx.rawGoals, todayPositives),
     weekPlan: buildWeekPlanSummary(ctx.weekPlanRaw),
     language: p.language,
     specialistSummaries: buildSpecialistSummaries(ctx.latestInsights),

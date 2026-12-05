@@ -45,6 +45,7 @@ export async function callLLM(
       body: JSON.stringify({
         model,
         max_tokens: maxTokens,
+        ...(options?.temperature !== undefined ? { temperature: options.temperature } : {}),
         system: systemPrompt,
         messages: [{ role: "user", content: userContent }],
       }),

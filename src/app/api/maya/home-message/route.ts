@@ -6,7 +6,7 @@ import { fetchMayaContext, toMayaInput, buildRecentChatTopics } from "@/lib/maya
 import { computeCareSignals } from "@/lib/care-signals";
 import { callLLM } from "@/lib/llm";
 import { getLocalDate, getUserTimezone, getCurrentHour } from "@/lib/utils";
-import { NEGATIVE_MOODS } from "@/lib/maya-constants";
+import { NEGATIVE_MOODS, MAYA_MODEL } from "@/lib/maya-constants";
 import { NextRequest, NextResponse } from "next/server";
 import { getMayaPersona } from "@/lib/maya-persona";
 
@@ -71,6 +71,9 @@ async function chatContradictsHome(
     const llmPromise = callLLM(system, user, {
       maxTokens: 3,
       temperature: 0,
+      // Classificador barato "sim/não" — NÃO é a voz da Maya; Haiku mantém a home
+      // rápida no caminho de cache-hit e determinístico com temperature 0.
+      model: "claude-haiku-4-5-20251001",
       feature: "maya_home_continuity",
       userId,
     });
@@ -259,6 +262,9 @@ async function regenerateHomeMessage(opts: {
     }),
     recentChatTopics,
     greetingLabel: greetingLabels[state],
+    // Se o push proativo já abriu a conversa hoje, a home CONTINUA em vez de
+    // cumprimentar de novo (evita a abertura "duplicada" da Maya).
+    alreadyOpenedToday: (context.maya_proactive as { lastSentDate?: string } | undefined)?.lastSentDate === today,
     careSignals: (careSignals ?? []).slice(0, 3).map((s) => ({
       title: s.title,
       description: s.description,
@@ -278,7 +284,7 @@ async function regenerateHomeMessage(opts: {
   let usedFallback = false;
 
   try {
-    const llmPromise = callLLM(system, userPrompt, { maxTokens: 150, temperature: 0.75, model: "claude-sonnet-5", feature: "maya_home", userId });
+    const llmPromise = callLLM(system, userPrompt, { maxTokens: 150, temperature: 0.75, model: MAYA_MODEL, feature: "maya_home", userId });
     const timeoutPromise = new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error("LLM timeout")), 12000),
     );

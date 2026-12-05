@@ -6,6 +6,7 @@ import { callLLM } from "@/lib/llm";
 import { fetchMayaContext, toMayaInput, buildRecentChatTopics } from "@/lib/maya-context";
 import { buildProactivePrompt } from "@/lib/maya";
 import { getMayaPersona } from "@/lib/maya-persona";
+import { MAYA_MODEL } from "@/lib/maya-constants";
 
 // GET /api/cron/maya-proactive — a Maya toma a iniciativa por push quando a pessoa
 // ainda não conversou com ela hoje. Agendado via pg_cron (migration 062).
@@ -83,7 +84,7 @@ async function sendProactive(
   let greeting = "";
   let topic = "";
   try {
-    const raw = await callLLM(system, userPrompt, { maxTokens: 120, temperature: 0.8, feature: "maya_proactive", userId });
+    const raw = await callLLM(system, userPrompt, { maxTokens: 120, temperature: 0.8, model: MAYA_MODEL, feature: "maya_proactive", userId });
     const parsed = parseProactiveJson(raw);
     if (parsed) {
       greeting = parsed.greeting;
@@ -228,8 +229,10 @@ export async function GET(req: NextRequest) {
         pendingDate?: string | null;
       };
 
-      // (a) já falou com a Maya hoje → marca como respondido e limpa pendência
-      if (chattedToday.has(uid)) {
+      // (a) já teve a abertura de hoje (conversou OU a home já foi gerada) →
+      // não manda outro "bom dia" por push. Evita a abertura duplicada da Maya.
+      const homeOpenedToday = (context.maya_home_message as { date?: string } | undefined)?.date === today;
+      if (chattedToday.has(uid) || homeOpenedToday) {
         if (state.lastNoReply !== false || state.pendingAt) {
           await admin
             .from("user_preferences")

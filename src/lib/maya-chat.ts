@@ -2,6 +2,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { toImageBlock } from "@/lib/llm";
 import { logAiUsage } from "@/lib/ai-usage";
 import { logError } from "@/lib/error-log";
+import { MAYA_MODEL } from "@/lib/maya-constants";
 
 /**
  * LLM de conversa da Maya (multi-mensagem + multimodal).
@@ -65,7 +66,7 @@ export async function chatLLM(
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-haiku-4-5-20251001",
+        model: MAYA_MODEL,
         max_tokens: maxTokens,
         temperature: 0.7,
         system,
@@ -98,11 +99,14 @@ export async function chatLLM(
     logAiUsage({
       userId: meta.userId,
       feature: meta.feature,
-      model: "claude-haiku-4-5-20251001",
+      model: MAYA_MODEL,
       inputTokens: data.usage?.input_tokens ?? 0,
       outputTokens: data.usage?.output_tokens ?? 0,
     });
   }
 
-  return data.content?.[0]?.text || "";
+  // Modelos com thinking (Sonnet/Opus 5) devolvem blocos de thinking antes do
+  // texto; extrai o primeiro bloco de texto real, não `content[0]`.
+  const textBlock = (data.content || []).find((b: any) => b.type === "text");
+  return textBlock?.text || "";
 }

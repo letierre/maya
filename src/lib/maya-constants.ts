@@ -25,3 +25,8 @@ export const GOAL_STALE_DAYS = 7;
 
 // Gastos do mês acima deste valor (R$) disparam alerta.
 export const SPENDING_THRESHOLD = 80;
+
+// Modelo de TODA superfície em que a Maya FALA (chat, voz, home, nudge, push).
+// Uma única Maya = um único modelo. O guarda de continuidade e a memória usam
+// modelos próprios (classificador barato / raciocínio), não a "voz" da Maya.
+export const MAYA_MODEL = "claude-sonnet-5";
