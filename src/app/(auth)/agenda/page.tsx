@@ -103,12 +103,16 @@ function buildDayItems(all: AgendaItem[], date: string): AgendaItem[] {
       }
     }
   }
+  // Evita empurrar duas continuações pós-meia-noite do mesmo título/data
+  // (a dedup por prioridade preserva itens avulsos de mesmo título).
+  const crossPushed = new Set<string>();
   for (const item of dedupeByDateTitle(yesterdayCrossItems)) {
     const [sh, sm] = (item.start_time || "00:00").split(":").map(Number);
     const [eh, em] = (item.end_time || "00:00").split(":").map(Number);
     if (eh * 60 + em <= sh * 60 + sm) {
       const crossKey = date + "|" + item.title.toLowerCase().trim();
-      if (!exactTitleKeys.has(crossKey)) {
+      if (!exactTitleKeys.has(crossKey) && !crossPushed.has(crossKey)) {
+        crossPushed.add(crossKey);
         result.push({
           ...item,
           date,
@@ -488,7 +492,7 @@ function AgendaPage() {
     setNewLinkedGoalId(item.linked_goal_id || "");
     setNewShowInHub(item.show_in_hub !== false);
     setEditingId(realId(item));
-    setEditingIsRepeat(item.id.includes("_r_") || item.id.includes("_cross"));
+    setEditingIsRepeat(isRepeatingItem(item));
     const isCross = (item.id || "").includes("_cross");
     setEditingOrig({
       title: item.title,
@@ -1092,7 +1096,7 @@ function AgendaPage() {
                   </span>
                 </button>
                 {tasksOpen && (
-                <div style={{ padding: "0 14px 10px", display: "flex", flexWrap: "wrap", gap: 6, maxHeight: 160, overflowY: "auto" }}>
+                <div className="custom-scroll" style={{ padding: "0 14px 10px", display: "flex", flexWrap: "wrap", gap: 6, maxHeight: 160, overflowY: "auto" }}>
                   {/* Agenda tasks without time */}
                   {[...tarefasSemHorario].map((item) => {
                     const done = item.status === "concluida";

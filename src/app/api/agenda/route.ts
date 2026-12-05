@@ -123,6 +123,9 @@ export async function PATCH(req: NextRequest) {
   if (body.show_in_hub !== undefined) updates.show_in_hub = body.show_in_hub;
   if (body.notify_minutes !== undefined) updates.notify_minutes = body.notify_minutes;
   if (body.due_date !== undefined) updates.due_date = body.due_date;
+  if (body.linked_goal_id !== undefined) updates.linked_goal_id = body.linked_goal_id;
+  if (body.linked_action_id !== undefined) updates.linked_action_id = body.linked_action_id;
+  if (body.linked_weekly_task_id !== undefined) updates.linked_weekly_task_id = body.linked_weekly_task_id;
   updates.updated_at = new Date().toISOString();
 
   const { data, error } = await admin

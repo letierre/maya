@@ -194,6 +194,24 @@
   display: none;
 }
 
+/* Scrollbar visível para áreas com rolagem interna (ex.: tarefas do dia) */
+.custom-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(167, 139, 250, 0.55) rgba(167, 139, 250, 0.08);
+}
+.custom-scroll::-webkit-scrollbar {
+  display: block;
+  width: 5px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+  background: rgba(167, 139, 250, 0.08);
+  border-radius: 9999px;
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(167, 139, 250, 0.55);
+  border-radius: 9999px;
+}
+
 /* ── Molde de celular no desktop ─────────────────────────────────────────
    Em telas largas (PC), o app é exibido numa coluna de 430px centrada,
    como um telefone. O `transform` cria um containing block para os filhos

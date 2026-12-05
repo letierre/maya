@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, ChevronDown, ChevronRight, Check, Trophy, AlertOctagon } from "lucide-react";
+import { Plus, ChevronDown, ChevronRight, Check, Trophy, AlertOctagon, Pencil, Trash2 } from "lucide-react";
 import { GoalCreateSheet } from "@/components/GoalCreateSheet";
 import { GoalDetailSheet } from "@/components/GoalDetailSheet";
 import { QuarterlyOKRPanel } from "@/components/QuarterlyOKRPanel";
@@ -56,6 +56,7 @@ export function MetasPanel() {
   const [visionArea, setVisionArea] = useState("");
   const [visionDraft, setVisionDraft] = useState("");
   const [savingVision, setSavingVision] = useState(false);
+  const [editingVision, setEditingVision] = useState<AreaVision | null>(null);
   const [infoOpen, setInfoOpen] = useState<Set<string>>(new Set());
   const [showAllCompleted, setShowAllCompleted] = useState(false);
 
@@ -180,18 +181,39 @@ export function MetasPanel() {
     else if (active.length > 1) setShowMayaPick(true);
   };
 
+  const openCreateVision = () => {
+    setEditingVision(null);
+    setVisionArea("");
+    setVisionDraft("");
+    setShowVisionModal(true);
+  };
+
+  const openEditVision = (v: AreaVision) => {
+    setEditingVision(v);
+    setVisionArea(v.area);
+    setVisionDraft(v.statement);
+    setShowVisionModal(true);
+  };
+
+  const closeVisionModal = () => {
+    setShowVisionModal(false);
+    setEditingVision(null);
+    setVisionArea("");
+    setVisionDraft("");
+  };
+
   const saveVision = async () => {
     if (!visionArea || !visionDraft.trim()) return;
     setSavingVision(true);
     try {
       await fetch("/api/area-visions", {
-        method: "POST",
+        method: editingVision ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ area: visionArea, statement: visionDraft }),
+        body: JSON.stringify(editingVision
+          ? { id: editingVision.id, area: visionArea, statement: visionDraft }
+          : { area: visionArea, statement: visionDraft }),
       });
-      setShowVisionModal(false);
-      setVisionArea("");
-      setVisionDraft("");
+      closeVisionModal();
       refresh();
     } catch {}
     setSavingVision(false);
@@ -293,7 +315,7 @@ export function MetasPanel() {
             <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#e0d6ff" }}>{t("meta_visao_5anos")}</p>
             <p style={{ margin: "1px 0 0", fontSize: 11, color: "#6a657a" }}>{t("meta_norte")}</p>
           </div>
-          <button type="button" onClick={() => { setVisionArea(""); setVisionDraft(""); setShowVisionModal(true); }}
+          <button type="button" onClick={openCreateVision}
             style={{
               padding: "6px 12px", borderRadius: 9999, border: "1px solid rgba(167,139,250,0.25)",
               background: "rgba(124,92,255,0.08)", color: "#A78BFA", fontSize: 11, fontWeight: 600,
@@ -304,7 +326,7 @@ export function MetasPanel() {
         </div>
 
         {visions.length === 0 ? (
-          <button type="button" onClick={() => { setVisionArea(""); setVisionDraft(""); setShowVisionModal(true); }}
+          <button type="button" onClick={openCreateVision}
             style={{
               marginTop: 4, width: "100%", padding: "10px 14px", borderRadius: 10,
               border: "1px dashed rgba(167,139,250,0.3)", background: "transparent",
@@ -315,10 +337,11 @@ export function MetasPanel() {
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
             {visions.map((v) => (
-              <div key={v.id} style={{
-                display: "flex", alignItems: "flex-start", gap: 8, padding: "8px 10px", borderRadius: 12,
-                border: "1px solid rgba(167,139,250,0.12)", background: "#0f0e1a",
-              }}>
+              <div key={v.id} role="button" tabIndex={0} onClick={() => openEditVision(v)}
+                style={{
+                  display: "flex", alignItems: "flex-start", gap: 8, padding: "8px 10px", borderRadius: 12,
+                  border: "1px solid rgba(167,139,250,0.12)", background: "#0f0e1a", cursor: "pointer",
+                }}>
                 <span style={{ fontSize: 14, flexShrink: 0, lineHeight: 1.3 }}>{AREA_CONFIG[v.area as keyof typeof AREA_CONFIG]?.emoji}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: "block", fontSize: 10, fontWeight: 700, color: "#A78BFA", letterSpacing: ".06em", textTransform: "uppercase" }}>
@@ -326,9 +349,15 @@ export function MetasPanel() {
                   </span>
                   <span style={{ display: "block", fontSize: 12, color: "#c9c2e0", lineHeight: 1.45, marginTop: 1 }}>{v.statement}</span>
                 </div>
-                <button type="button" onClick={() => deleteVision(v.id)}
-                  style={{ flexShrink: 0, background: "none", border: 0, color: "#6a657a", cursor: "pointer", fontSize: 14, padding: 2, lineHeight: 1, fontFamily: "inherit" }}>
-                  ×
+                <button type="button" aria-label={t("meta_editar_visao")} title={t("meta_editar_visao")}
+                  onClick={(e) => { e.stopPropagation(); openEditVision(v); }}
+                  style={{ flexShrink: 0, background: "none", border: 0, color: "#A78BFA", cursor: "pointer", padding: 2, lineHeight: 1, fontFamily: "inherit", display: "flex" }}>
+                  <Pencil size={14} />
+                </button>
+                <button type="button" aria-label={t("ag_excluir")} title={t("ag_excluir")}
+                  onClick={(e) => { e.stopPropagation(); deleteVision(v.id); }}
+                  style={{ flexShrink: 0, background: "none", border: 0, color: "#6a657a", cursor: "pointer", padding: 2, lineHeight: 1, fontFamily: "inherit", display: "flex" }}>
+                  <Trash2 size={14} />
                 </button>
               </div>
             ))}
@@ -691,7 +720,7 @@ export function MetasPanel() {
           display: "flex", alignItems: "center", justifyContent: "center", padding: 20,
         }}>
           <div style={{ width: "100%", maxWidth: 420, maxHeight: "85dvh", overflowY: "auto", background: "#151520", borderRadius: 24, padding: 24, border: "1px solid rgba(167,139,250,0.15)" }}>
-            <h3 style={{ margin: "0 0 4px", fontSize: 16, fontWeight: 700, color: "#e0d6ff" }}>{t("meta_nova_visao")}</h3>
+            <h3 style={{ margin: "0 0 4px", fontSize: 16, fontWeight: 700, color: "#e0d6ff" }}>{editingVision ? t("meta_editar_visao") : t("meta_nova_visao")}</h3>
             <p style={{ margin: "0 0 16px", fontSize: 12, color: "#6a657a" }}>{t("meta_onde_5anos")}</p>
 
             <label style={{ display: "block", fontSize: 10, fontWeight: 700, color: "#6a657a", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>
@@ -710,7 +739,7 @@ export function MetasPanel() {
               style={{ width: "100%", padding: "14px", borderRadius: 14, border: "1px solid rgba(167,139,250,0.2)", background: "#0B0B10", color: "#e0d6ff", fontSize: 13, fontFamily: "inherit", outline: "none", resize: "vertical", boxSizing: "border-box", lineHeight: 1.6 }} />
 
             <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
-              <button type="button" onClick={() => setShowVisionModal(false)}
+              <button type="button" onClick={closeVisionModal}
                 style={{ flex: 1, padding: "14px 0", borderRadius: 14, border: "1px solid rgba(167,139,250,0.2)", background: "transparent", color: "#9e96b5", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
                 {t("cancelar")}
               </button>
@@ -741,7 +770,7 @@ export function MetasPanel() {
                   <span style={{ display: "block", fontSize: 11, color: "#6a657a" }}>{t("meta_anual_desc")}</span>
                 </span>
               </button>
-              <button type="button" onClick={() => { setFabMenuOpen(false); setVisionArea(""); setVisionDraft(""); setShowVisionModal(true); }} style={fabItemStyle}>
+              <button type="button" onClick={() => { setFabMenuOpen(false); openCreateVision(); }} style={fabItemStyle}>
                 <span style={{ fontSize: 22, flexShrink: 0 }}>🌳</span>
                 <span style={{ flex: 1, textAlign: "left" }}>
                   <span style={{ display: "block", fontSize: 14, fontWeight: 700, color: "#e0d6ff" }}>{t("meta_visao_5anos")}</span>

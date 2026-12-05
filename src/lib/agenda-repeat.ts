@@ -52,19 +52,24 @@ function overridePriority(item: AgendaRepeatFields): number {
 }
 
 /** Remove duplicatas com a mesma (data, título, horários), mantendo a ocorrência
- *  avulsa (concluída/excluída) no lugar da regra de repetição original naquela data. */
+ *  avulsa (concluída/excluída) no lugar da regra de repetição original naquela data.
+ *  Em empate de prioridade (ex.: duas tarefas avulsas com o mesmo título/data),
+ *  mantém TODAS — criar uma tarefa com o mesmo nome não deve esconder a anterior. */
 export function dedupeByDateTitle<T extends AgendaRepeatFields>(items: T[]): T[] {
-  const byKey = new Map<string, T>();
+  const byKey = new Map<string, T[]>();
   for (const it of items) {
     const key = occKey(it);
-    const existing = byKey.get(key);
-    if (!existing) {
-      byKey.set(key, it);
-    } else if (overridePriority(it) > overridePriority(existing)) {
-      byKey.set(key, it);
-    }
+    const group = byKey.get(key);
+    if (!group) byKey.set(key, [it]);
+    else group.push(it);
   }
-  return [...byKey.values()];
+  const result: T[] = [];
+  for (const group of byKey.values()) {
+    let max = -1;
+    for (const it of group) max = Math.max(max, overridePriority(it));
+    for (const it of group) if (overridePriority(it) === max) result.push(it);
+  }
+  return result;
 }
 
 /** Prepara itens da agenda para contagem/exibição: remove ocorrências excluídas
