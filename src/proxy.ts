@@ -67,13 +67,16 @@ export async function proxy(request: NextRequest) {
     return supabaseResponse;
   }
 
-  // getUser valida o token e renova quando só o access token expirou. Se o refresh
-  // token sumiu/expiou (cookie antigo), o Supabase lança `refresh_token_not_found` —
-  // tratamos como "sem sessão" em vez de estourar 500.
+  // getSession lê o token do cookie local (sem round-trip de rede). getUser()
+  // faria refresh a cada request e, quando vários requests disparam ao mesmo
+  // tempo, um rotaciona o refresh token e os outros estouram
+  // `refresh_token_not_found` (500 → "app perdeu a conexão"). O access token
+  // continua valendo pela vida dele (~1h); as rotas de dados validam o token
+  // de novo via RLS, então não perdemos segurança aqui.
   let user: { id: string } | null = null;
   try {
-    const { data } = await supabase.auth.getUser();
-    user = data.user ?? null;
+    const { data } = await supabase.auth.getSession();
+    user = data.session?.user ?? null;
   } catch {
     user = null;
   }
