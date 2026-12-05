@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { ServiceWorkerInit } from "@/components/ServiceWorkerInit";
 import { PageViewTracker } from "@/components/PageViewTracker";
+import { PwaInstallTracker } from "@/components/PwaInstallTracker";
 import { MetaPixel } from "@/components/MetaPixel";
 import { VersionGuard } from "@/components/VersionGuard";
 import "./globals.css";
@@ -122,6 +123,7 @@ export default function RootLayout({
         <ServiceWorkerInit />
         <VersionGuard />
         <PageViewTracker />
+        <PwaInstallTracker />
         <MetaPixel />
         <div className="app-frame">{children}</div>
         <Toaster richColors position="top-center" closeButton={false} duration={4000} />

@@ -109,6 +109,68 @@ interface MemoryInspect {
   recall: { query: string; matches: { memory_id: string; fact: string; similarity: number }[]; error?: string } | null;
 }
 
+interface AdminUser {
+  id: string;
+  email: string;
+  createdAt: string;
+  lastSignInAt: string | null;
+  status: string;
+  plan: string | null;
+  provider: string | null;
+  onboarded: boolean;
+  gender: string | null;
+  language: string | null;
+  hasPush: boolean;
+  pushCount: number;
+  hasPwa: boolean;
+  pwaPlatform: string | null;
+  lastAccess: string | null;
+}
+
+interface OnboardingRow {
+  goal: string | null;
+  pain_points: string[] | null;
+  tinder_agreed: string[] | null;
+  area_preferences: string[] | null;
+  gender: string | null;
+  language: string | null;
+  has_medication: boolean | null;
+  has_faith: boolean | null;
+  has_creative_hobby: boolean | null;
+  track_suicidal_thoughts: boolean | null;
+  utm_source: string | null;
+  utm_campaign: string | null;
+  completed_at: string | null;
+}
+
+interface SubscriptionRow {
+  plan: string;
+  status: string;
+  provider: string | null;
+  trial_ends_at: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean | null;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+}
+
+interface UserDetail {
+  id: string;
+  email: string | null;
+  createdAt: string | null;
+  lastSignInAt: string | null;
+  prefs: { onboarded: boolean; gender: string | null; language: string | null; draft: Record<string, unknown> | null };
+  onboarding: OnboardingRow | null;
+  subscription: SubscriptionRow | null;
+  push: { count: number; timezones: string[]; firstSubscribedAt: string | null };
+  pwa: { event_name: string; path: string | null; created_at: string }[];
+  lastAccess: string | null;
+  modules: { module: string; count: number; lastAt: string }[];
+  chatCount: number;
+  memoryCount: number;
+  safetyFlags: { date: string; created_at: string }[];
+}
+
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const LANG_LABELS: [string, string][] = [["pt", "Português"], ["es", "Espanhol"], ["en", "Inglês"], ["other", "Não definido"]];
 const GENDER_LABELS: [string, string][] = [["masculino", "Masculino ⚡"], ["feminino", "Feminino 🌸"], ["nao_dizer", "Prefere não dizer 🌱"], ["other", "Não informado"]];
@@ -124,6 +186,28 @@ const fmtMoney = (currency: string, amount: number) => {
   if (currency === "usd") return `US$ ${amount.toLocaleString("en-US", opts)}`;
   return `${currency.toUpperCase()} ${amount.toLocaleString("pt-BR", opts)}`;
 };
+const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(getLocale()) : "—");
+const timeAgo = (iso: string | null | undefined): string => {
+  if (!iso) return "nunca";
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "agora";
+  if (mins < 60) return `há ${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `há ${hrs} h`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `há ${days} d`;
+  const months = Math.floor(days / 30);
+  return `há ${months} m`;
+};
+const STATUS_META: Record<string, { label: string; color: string }> = {
+  active: { label: "Ativo", color: "#22D18B" },
+  trialing: { label: "Trial", color: "#5EEAD4" },
+  canceled: { label: "Cancelado", color: "#FF4D4D" },
+  past_due: { label: "Inadimplente", color: "#FF9F43" },
+  none: { label: "Sem plano", color: "#6a657a" },
+};
+const findLabel = (labels: [string, string][], key: string) => labels.find(([k]) => k === key)?.[1] ?? key;
 
 // ── Rótulos das respostas do onboarding (pt, admin) ──────────────────
 const GOAL_LABELS: [string, string][] = [
@@ -190,6 +274,18 @@ export default function AdminPage() {
   const [backfillState, setBackfillState] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
   const [error, setError] = useState("");
+
+  // ── Usuários (CRM) ──────────────────────────────────────────────
+  const [usersList, setUsersList] = useState<AdminUser[] | null>(null);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState(false);
+  const [userSearch, setUserSearch] = useState("");
+  const [userStatus, setUserStatus] = useState("");
+  const [userOnboarded, setUserOnboarded] = useState("");
+  const [userHasPush, setUserHasPush] = useState("");
+  const [userHasPwa, setUserHasPwa] = useState("");
+  const [userDetail, setUserDetail] = useState<UserDetail | null>(null);
+  const [userDetailLoading, setUserDetailLoading] = useState(false);
 
   useEffect(() => {
     fetch("/api/admin").then(r => {
@@ -285,6 +381,40 @@ export default function AdminPage() {
     }
   };
 
+  // ── Usuários (CRM): lista com filtros + perfil individual ─────────
+  const fetchUsers = async (filters: { q?: string; status?: string; onboarded?: string; hasPush?: string; hasPwa?: string }) => {
+    setUsersLoading(true);
+    setUsersError(false);
+    const params = new URLSearchParams();
+    if (filters.q) params.set("q", filters.q);
+    if (filters.status) params.set("status", filters.status);
+    if (filters.onboarded) params.set("onboarded", filters.onboarded);
+    if (filters.hasPush) params.set("hasPush", filters.hasPush);
+    if (filters.hasPwa) params.set("hasPwa", filters.hasPwa);
+    const res = await fetch(`/api/admin/users?${params.toString()}`);
+    if (res.ok) setUsersList(await res.json());
+    else setUsersError(true);
+    setUsersLoading(false);
+  };
+
+  const currentUserFilters = () => ({
+    q: userSearch.trim(),
+    status: userStatus,
+    onboarded: userOnboarded,
+    hasPush: userHasPush,
+    hasPwa: userHasPwa,
+  });
+
+  const openUser = async (id: string) => {
+    setUserDetailLoading(true);
+    setUserDetail(null);
+    const res = await fetch(`/api/admin/users/${id}`);
+    if (res.ok) setUserDetail(await res.json());
+    setUserDetailLoading(false);
+  };
+
+  const closeUser = () => { setUserDetail(null); setUserDetailLoading(false); };
+
   if (error) {
     return (
       <div style={{ minHeight: "100dvh", background: "#0B0B10", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, padding: 20 }}>
@@ -307,8 +437,6 @@ export default function AdminPage() {
   }
 
   const conversion = data.activeCount / Math.max(data.trialCount + data.activeCount + data.canceledCount + data.pastDueCount, 1);
-  const langTotal = insights ? Object.values(insights.languages).reduce((a, b) => a + b, 0) : 0;
-  const genderTotal = insights ? Object.values(insights.genders).reduce((a, b) => a + b, 0) : 0;
   const maxModuleTotal = insights ? Math.max(...insights.modules.map(m => m.total), 1) : 1;
   const sortedModules = insights ? [...insights.modules].sort((a, b) => b.total - a.total) : [];
   const streakTotal = patterns ? patterns.streaks.reduce((a, b) => a + b.count, 0) : 0;
@@ -344,7 +472,7 @@ export default function AdminPage() {
         <div style={{ padding: "12px 20px 8px", display: "flex", gap: 8, overflowX: "auto" }}>
           {tabs.map(tb => (
             <button key={tb.key} type="button"
-              onClick={() => { if (tb.key === "reports") loadReports(); else if (tb.key === "revenue") loadRevenue(); else if (tb.key === "users" || tb.key === "modules") { setTab(tb.key); loadInsights(); } else if (tb.key === "patterns") { setTab("patterns"); loadPatterns(); } else if (tb.key === "onboarding") { setTab("onboarding"); loadOnboarding(); } else setTab(tb.key); }}
+              onClick={() => { if (tb.key === "reports") loadReports(); else if (tb.key === "revenue") loadRevenue(); else if (tb.key === "users") { setTab("users"); closeUser(); fetchUsers({}); } else if (tb.key === "modules") { setTab("modules"); loadInsights(); } else if (tb.key === "patterns") { setTab("patterns"); loadPatterns(); } else if (tb.key === "onboarding") { setTab("onboarding"); loadOnboarding(); } else setTab(tb.key); }}
               style={{ padding: "8px 14px", borderRadius: 9999, border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap",
                 background: tab === tb.key ? "#7C5CFF" : "#1a1530", color: tab === tb.key ? "#fff" : "#9e96b5" }}>
               {tb.label}
@@ -433,33 +561,64 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* ── USUÁRIOS ── */}
+        {/* ── USUÁRIOS (CRM) ── */}
         {tab === "users" && (
           <div style={{ padding: "8px 20px 0" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <Kpi icon={<Activity size={16} />} label="Ativos hoje (DAU)" value={data.dau} color="#22D18B" />
-              <Kpi icon={<Activity size={16} />} label="Ativos 7d (WAU)" value={data.wau} color="#5EEAD4" />
-            </div>
-
-            {!insights ? (
-              <p style={{ fontSize: 12, color: insightsError ? "#FF4D4D" : "#9e96b5", padding: 16 }}>
-                {insightsError ? t("ad_erro_carregar") : `${t("carregando")}…`}
-              </p>
+            {userDetail ? (
+              <UserDetailView detail={userDetail} loading={userDetailLoading} onBack={closeUser} />
             ) : (
               <>
-                <SectionTitle>Idioma</SectionTitle>
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 20 }}>
-                  {LANG_LABELS.map(([k, label]) => (
-                    <FunnelBar key={k} label={label} value={insights.languages[k] ?? 0} total={langTotal} color="#7C5CFF" />
-                  ))}
+                <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                  <input value={userSearch} onChange={(e) => setUserSearch(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") fetchUsers(currentUserFilters()); }}
+                    placeholder="buscar por email…"
+                    style={{ flex: 1, background: "#1a1530", border: "1px solid rgba(167,139,250,0.2)", borderRadius: 10, padding: "10px 12px", color: "#e0d6ff", fontSize: 13, fontFamily: "inherit", outline: "none" }} />
+                  <button type="button" onClick={() => fetchUsers(currentUserFilters())}
+                    style={{ padding: "10px 16px", borderRadius: 10, border: 0, background: "#7C5CFF", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
+                    Buscar
+                  </button>
                 </div>
 
-                <SectionTitle>Gênero</SectionTitle>
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  {GENDER_LABELS.map(([k, label]) => (
-                    <FunnelBar key={k} label={label} value={insights.genders[k] ?? 0} total={genderTotal} color="#FF9F43" />
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
+                  <FilterChip label="Todos" active={!userStatus} onClick={() => { setUserStatus(""); fetchUsers({ ...currentUserFilters(), status: "" }); }} />
+                  {Object.entries(STATUS_META).map(([k, m]) => (
+                    <FilterChip key={k} label={m.label} active={userStatus === k}
+                      onClick={() => { const next = userStatus === k ? "" : k; setUserStatus(next); fetchUsers({ ...currentUserFilters(), status: next }); }} />
                   ))}
+                  <FilterChip label="✓ onboarding" active={userOnboarded === "true"}
+                    onClick={() => { const next = userOnboarded === "true" ? "" : "true"; setUserOnboarded(next); fetchUsers({ ...currentUserFilters(), onboarded: next }); }} />
+                  <FilterChip label="🔔 push" active={userHasPush === "true"}
+                    onClick={() => { const next = userHasPush === "true" ? "" : "true"; setUserHasPush(next); fetchUsers({ ...currentUserFilters(), hasPush: next }); }} />
+                  <FilterChip label="📱 instalado" active={userHasPwa === "true"}
+                    onClick={() => { const next = userHasPwa === "true" ? "" : "true"; setUserHasPwa(next); fetchUsers({ ...currentUserFilters(), hasPwa: next }); }} />
                 </div>
+
+                {usersLoading && <p style={{ fontSize: 12, color: "#9e96b5", padding: "16px 0" }}>Carregando…</p>}
+                {usersError && <p style={{ fontSize: 12, color: "#FF4D4D", padding: "16px 0" }}>Erro ao carregar usuários.</p>}
+
+                {!usersLoading && !usersError && usersList !== null && (
+                  <>
+                    <p style={{ fontSize: 11, color: "#6a657a", marginBottom: 8 }}>{usersList.length} usuário(s)</p>
+                    {usersList.length === 0 ? (
+                      <p style={{ textAlign: "center", color: "#9e96b5", padding: 30 }}>Nenhum usuário encontrado.</p>
+                    ) : usersList.map((u) => (
+                      <div key={u.id} onClick={() => openUser(u.id)}
+                        style={{ background: "#1a1530", borderRadius: 14, padding: 14, marginBottom: 8, border: "1px solid rgba(167,139,250,0.1)", cursor: "pointer" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ flex: 1, fontSize: 13, color: "#e0d6ff", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.email}</span>
+                          <StatusBadge status={u.status} />
+                        </div>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, fontSize: 10, color: "#9e96b5", alignItems: "center" }}>
+                          {u.hasPwa && <Badge color="#7C5CFF">📱 instalado</Badge>}
+                          {u.hasPush && <Badge color="#22D18B">🔔 push</Badge>}
+                          {u.onboarded ? <Badge color="#A78BFA">onboarding ✓</Badge> : <Badge color="#FF9F43">onboarding ✗</Badge>}
+                          <span>último acesso {timeAgo(u.lastAccess)}</span>
+                          <span>· criado {fmtDate(u.createdAt)}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                )}
               </>
             )}
           </div>
@@ -1073,5 +1232,197 @@ function ChartCard({ title, data, color }: { title: string; data: { date: string
         <span style={{ fontSize: 9, color: "#6a657a" }}>{data[n - 1]?.date?.slice(5)}</span>
       </div>
     </div>
+  );
+}
+
+// ── Usuários (CRM): componentes da lista e do perfil ─────────────────────
+
+function Badge({ color, children }: { color: string; children: React.ReactNode }) {
+  return (
+    <span style={{ padding: "2px 8px", borderRadius: 9999, background: `${color}26`, color, fontSize: 10, fontWeight: 700, border: `1px solid ${color}55`, whiteSpace: "nowrap" }}>
+      {children}
+    </span>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const m = STATUS_META[status] ?? STATUS_META.none;
+  return <Badge color={m.color}>{m.label}</Badge>;
+}
+
+function FilterChip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      style={{ padding: "6px 12px", borderRadius: 9999, border: `1px solid ${active ? "#7C5CFF" : "rgba(167,139,250,0.2)"}`, background: active ? "#7C5CFF" : "#1a1530", color: active ? "#fff" : "#9e96b5", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
+      {label}
+    </button>
+  );
+}
+
+function ChipList({ label, items, color, labels }: { label: string; items: string[]; color: string; labels: [string, string][] }) {
+  if (items.length === 0) return null;
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ fontSize: 11, color: "#6a657a", marginBottom: 4 }}>{label}</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {items.map((it) => <Badge key={it} color={color}>{findLabel(labels, it)}</Badge>)}
+      </div>
+    </div>
+  );
+}
+
+function UserDetailView({ detail, loading, onBack }: { detail: UserDetail | null; loading: boolean; onBack: () => void }) {
+  if (loading || !detail) {
+    return (
+      <>
+        <button type="button" onClick={onBack}
+          style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0 12px", background: "transparent", border: 0, color: "#A78BFA", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+          <ArrowLeft size={16} /> Voltar
+        </button>
+        <p style={{ fontSize: 12, color: "#9e96b5", padding: "16px 0" }}>Carregando…</p>
+      </>
+    );
+  }
+
+  const ob = detail.onboarding;
+  const sub = detail.subscription;
+  const draft = detail.prefs.draft;
+  const draftStep = typeof draft?.step === "string" ? (draft.step as string) : null;
+
+  return (
+    <>
+      <button type="button" onClick={onBack}
+        style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0 12px", background: "transparent", border: 0, color: "#A78BFA", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+        <ArrowLeft size={16} /> Voltar
+      </button>
+
+      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: "#e0d6ff", wordBreak: "break-all" }}>{detail.email ?? "—"}</h2>
+      <p style={{ margin: "2px 0 12px", fontSize: 10, color: "#6a657a", wordBreak: "break-all" }}>{detail.id}</p>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+        <StatusBadge status={sub?.status ?? "none"} />
+        {sub && (
+          <span style={{ fontSize: 12, color: "#e0d6ff" }}>
+            {sub.plan === "annual" ? "Anual" : sub.plan === "monthly" ? "Mensal" : sub.plan}{sub.provider ? ` · ${sub.provider}` : ""}
+          </span>
+        )}
+        {detail.pwa.length > 0 && <Badge color="#7C5CFF">📱 instalado</Badge>}
+        {detail.push.count > 0 && <Badge color="#22D18B">🔔 push</Badge>}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
+        <MiniStat label="Onboarding" value={detail.prefs.onboarded ? "Concluído ✓" : "Pendente"} />
+        <MiniStat label="Último acesso" value={timeAgo(detail.lastAccess)} />
+        <MiniStat label="Mensagens Maya" value={detail.chatCount} />
+        <MiniStat label="Memórias" value={detail.memoryCount} />
+      </div>
+
+      <div style={{ background: "#1a1530", borderRadius: 14, padding: 14, border: "1px solid rgba(167,139,250,0.1)", marginBottom: 12 }}>
+        <div style={{ fontSize: 11, color: "#6a657a", marginBottom: 6 }}>Conta</div>
+        <div style={{ fontSize: 12, color: "#e0d6ff", padding: "3px 0" }}>Criado em: <b>{fmtDate(detail.createdAt)}</b></div>
+        <div style={{ fontSize: 12, color: "#e0d6ff", padding: "3px 0" }}>Último login: <b>{detail.lastSignInAt ? fmtDate(detail.lastSignInAt) : "—"}</b></div>
+        <div style={{ fontSize: 12, color: "#e0d6ff", padding: "3px 0" }}>Último acesso (app): <b>{detail.lastAccess ? timeAgo(detail.lastAccess) : "nunca"}</b></div>
+      </div>
+
+      <SectionTitle>Onboarding</SectionTitle>
+      {!ob ? (
+        <p style={{ fontSize: 11, color: "#9e96b5", lineHeight: 1.5, marginBottom: 16 }}>
+          Sem respostas ainda.
+          {!detail.prefs.onboarded && draftStep && <> Parou na etapa: <b>{findLabel(STEP_LABELS, draftStep)}</b></>}
+        </p>
+      ) : (
+        <>
+          {ob.goal && (
+            <div style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 11, color: "#6a657a", marginBottom: 4 }}>Objetivo principal</div>
+              <Badge color="#A78BFA">{findLabel(GOAL_LABELS, ob.goal)}</Badge>
+            </div>
+          )}
+          <ChipList label="Dores" items={ob.pain_points ?? []} color="#FF9F43" labels={PAIN_LABELS} />
+          <ChipList label="Frases com que se identificou" items={ob.tinder_agreed ?? []} color="#5EEAD4" labels={TINDER_LABELS} />
+          <ChipList label="Áreas de interesse" items={ob.area_preferences ?? []} color="#7C5CFF" labels={AREA_LABELS} />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
+            <MiniStat label="Gênero" value={ob.gender ? findLabel(GENDER_LABELS, ob.gender) : "—"} />
+            <MiniStat label="Idioma" value={ob.language ? findLabel(LANG_LABELS, ob.language) : "—"} />
+          </div>
+          <div style={{ marginBottom: 8 }}>
+            <div style={{ fontSize: 11, color: "#6a657a", marginBottom: 4 }}>Contexto sensível</div>
+            {CTX_LABELS.map(([key, label]) => (
+              <div key={key} style={{ fontSize: 12, color: "#e0d6ff", padding: "3px 0" }}>
+                {label}: <b>{ob[key as keyof OnboardingRow] === true ? "sim" : ob[key as keyof OnboardingRow] === false ? "não" : "—"}</b>
+              </div>
+            ))}
+          </div>
+          {(ob.utm_source || ob.utm_campaign) && (
+            <div style={{ fontSize: 11, color: "#6a657a", marginBottom: 4 }}>
+              Origem: {ob.utm_source || "—"}{ob.utm_campaign ? ` · campanha ${ob.utm_campaign}` : ""}
+            </div>
+          )}
+          {ob.completed_at && <div style={{ fontSize: 11, color: "#6a657a", marginBottom: 16 }}>Concluído em {fmtDate(ob.completed_at)}</div>}
+        </>
+      )}
+
+      <SectionTitle>Módulos usados</SectionTitle>
+      {detail.modules.length === 0 ? (
+        <p style={{ fontSize: 11, color: "#9e96b5", lineHeight: 1.5, marginBottom: 16 }}>Nenhuma abertura registrada ainda.</p>
+      ) : (
+        <div style={{ marginBottom: 16 }}>
+          {detail.modules.map((m) => (
+            <div key={m.module} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", borderTop: "1px solid rgba(167,139,250,0.06)" }}>
+              <span style={{ flex: 1, fontSize: 12, color: "#e0d6ff" }}>{m.module}</span>
+              <span style={{ fontSize: 10, color: "#6a657a" }}>{timeAgo(m.lastAt)}</span>
+              <span style={{ fontSize: 11, color: "#A78BFA", fontWeight: 700, minWidth: 30, textAlign: "right" }}>{m.count}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {sub && (
+        <>
+          <SectionTitle>Assinatura</SectionTitle>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
+            <MiniStat label="Trial termina" value={sub.trial_ends_at ? fmtDate(sub.trial_ends_at) : "—"} />
+            <MiniStat label="Ciclo termina" value={sub.current_period_end ? fmtDate(sub.current_period_end) : "—"} />
+            <MiniStat label="Cancela no fim" value={sub.cancel_at_period_end ? "Sim" : "Não"} />
+            <MiniStat label="Provider" value={sub.provider ?? "—"} />
+          </div>
+          {sub.stripe_customer_id && <div style={{ fontSize: 10, color: "#6a657a", marginBottom: 4, wordBreak: "break-all" }}>customer: {sub.stripe_customer_id}</div>}
+          {sub.stripe_subscription_id && <div style={{ fontSize: 10, color: "#6a657a", marginBottom: 16, wordBreak: "break-all" }}>subscription: {sub.stripe_subscription_id}</div>}
+        </>
+      )}
+
+      {detail.push.count > 0 && (
+        <>
+          <SectionTitle>Notificações push</SectionTitle>
+          <div style={{ fontSize: 12, color: "#e0d6ff", marginBottom: 16 }}>
+            {detail.push.count} assinatura(s) · fuso: {detail.push.timezones.length ? detail.push.timezones.join(", ") : "—"} · desde {fmtDate(detail.push.firstSubscribedAt)}
+          </div>
+        </>
+      )}
+
+      {detail.pwa.length > 0 && (
+        <>
+          <SectionTitle>App instalado (PWA)</SectionTitle>
+          <div style={{ marginBottom: 16 }}>
+            {detail.pwa.map((e, i) => (
+              <div key={i} style={{ fontSize: 12, color: "#e0d6ff", padding: "3px 0" }}>
+                {e.event_name === "pwa_installed" ? "📱 instalou" : "📱 aberto instalado"} · {e.path ?? "?"} · {fmtDate(e.created_at)}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {detail.safetyFlags.length > 0 && (
+        <>
+          <SectionTitle>⚠️ Sinais de risco</SectionTitle>
+          <div style={{ marginBottom: 16 }}>
+            {detail.safetyFlags.map((f, i) => (
+              <div key={i} style={{ fontSize: 12, color: "#FF4D4D", padding: "3px 0" }}>{f.date} · {new Date(f.created_at).toLocaleString(getLocale())}</div>
+            ))}
+          </div>
+        </>
+      )}
+    </>
   );
 }
