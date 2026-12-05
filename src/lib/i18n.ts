@@ -313,6 +313,7 @@ const translations: Record<Lang, Record<string, string>> = {
     // Maya
     maya_subtitle: "Direta. Inteligente. Magnética.",
     maya_placeholder: "Falar com Maya...",
+    maya_replying_to: "Respondendo à Maya",
     maya_welcome:
       "Oi! Eu sou a Maya. 💜\n\nEu conecto seu sono, humor, hábitos, metas e gastos para conversas que realmente fazem sentido.\n\nQuanto mais você registra, mais eu te conheço.\n\nComo você está agora?",
     maya_typing: "Maya está escrevendo...",
@@ -3054,6 +3055,7 @@ const translations: Record<Lang, Record<string, string>> = {
     // Maya
     maya_subtitle: "Directa. Inteligente. Magnética.",
     maya_placeholder: "Hablar con Maya...",
+    maya_replying_to: "Respondiendo a Maya",
     maya_welcome:
       "¡Hola! Soy Maya. 💜\n\nConecto tu sueño, estado de ánimo, hábitos, metas y gastos para conversaciones que realmente tienen sentido.\n\nMientras más registras, más te conozco.\n\n¿Cómo estás ahora?",
     maya_typing: "Maya está escribiendo...",
@@ -5793,6 +5795,7 @@ const translations: Record<Lang, Record<string, string>> = {
     // Maya
     maya_subtitle: "Direct. Intelligent. Magnetic.",
     maya_placeholder: "Talk to Maya...",
+    maya_replying_to: "Replying to Maya",
     maya_welcome:
       "Hey! I'm Maya. 💜\n\nI connect your sleep, mood, habits, goals and spending for conversations that actually make sense.\n\nThe more you log, the more I get to know you.\n\nHow are you doing right now?",
     maya_typing: "Maya is typing...",

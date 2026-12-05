@@ -254,6 +254,9 @@ export default function MayaChatPage() {
   // ── State ──
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState(() => searchParams.get("draft") ?? "");
+  // Mensagem da Maya vinda da home que o usuário está respondendo — "quote"
+  // estilo WhatsApp acima do input. NÃO entra no texto que ele envia; o X a remove.
+  const [replyTo, setReplyTo] = useState<string | null>(() => searchParams.get("context"));
   const [sending, setSending] = useState(false);
   const [typing, setTyping] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -875,6 +878,7 @@ export default function MayaChatPage() {
     const updated = [...messages, userMsg];
     setMessages(updated);
     setInput("");
+    setReplyTo(null);
     if (textareaRef.current) textareaRef.current.textContent = "";
     setSelectedImages([]);
     setUploadingImages(false);
@@ -1667,6 +1671,35 @@ export default function MayaChatPage() {
         {callError && (
           <div className="mb-2 text-center text-xs font-medium" style={{ color: "#F87171" }}>
             {callError}
+          </div>
+        )}
+
+        {/* Reply/quote da home — "respondendo à Maya", com X para descartar */}
+        {replyTo && (
+          <div
+            className="mb-2 flex items-center gap-2 rounded-xl px-3 py-2"
+            style={{
+              background: "rgba(124,92,255,0.10)",
+              border: "1px solid rgba(167,139,250,0.25)",
+            }}
+          >
+            <div className="flex-1 min-w-0">
+              <div className="text-[11px] font-semibold" style={{ color: "#A78BFA" }}>
+                {t("maya_replying_to")}
+              </div>
+              <div className="text-[13px] truncate" style={{ color: "#D8D2E7" }}>
+                {replyTo}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReplyTo(null)}
+              className="size-6 shrink-0 inline-flex items-center justify-center rounded-full border-0 cursor-pointer"
+              style={{ background: "rgba(0,0,0,0.35)", color: "#fff" }}
+              aria-label={t("remover_item")}
+            >
+              <X className="size-3.5" />
+            </button>
           </div>
         )}
 
