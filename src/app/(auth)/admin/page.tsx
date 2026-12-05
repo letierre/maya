@@ -165,6 +165,7 @@ interface UserDetail {
   push: { count: number; timezones: string[]; firstSubscribedAt: string | null };
   pwa: { event_name: string; path: string | null; created_at: string }[];
   lastAccess: string | null;
+  dailyAccess: { date: string; count: number }[];
   modules: { module: string; count: number; lastAt: string }[];
   chatCount: number;
   memoryCount: number;
@@ -415,6 +416,37 @@ export default function AdminPage() {
 
   const closeUser = () => { setUserDetail(null); setUserDetailLoading(false); };
 
+  const exportCsv = () => {
+    if (!usersList?.length) return;
+    const header = ["email", "status", "plano", "provider", "onboarding", "genero", "idioma", "push", "app_instalado", "ultimo_acesso", "criado_em"];
+    const rows = usersList.map((u) => [
+      u.email,
+      u.status,
+      u.plan ?? "",
+      u.provider ?? "",
+      u.onboarded ? "sim" : "nao",
+      u.gender ?? "",
+      u.language ?? "",
+      String(u.pushCount),
+      u.hasPwa ? "sim" : "nao",
+      u.lastAccess ?? "",
+      u.createdAt,
+    ]);
+    const csv = [header, ...rows]
+      .map((r) => r.map((cell) => {
+        const s = String(cell ?? "");
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      }).join(","))
+      .join("\n");
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "usuarios.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (error) {
     return (
       <div style={{ minHeight: "100dvh", background: "#0B0B10", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, padding: 20 }}>
@@ -598,7 +630,13 @@ export default function AdminPage() {
 
                 {!usersLoading && !usersError && usersList !== null && (
                   <>
-                    <p style={{ fontSize: 11, color: "#6a657a", marginBottom: 8 }}>{usersList.length} usuário(s)</p>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                      <p style={{ fontSize: 11, color: "#6a657a", margin: 0 }}>{usersList.length} usuário(s)</p>
+                      <button type="button" onClick={exportCsv} disabled={usersList.length === 0}
+                        style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid rgba(167,139,250,0.25)", background: "#1a1530", color: "#A78BFA", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                        ⬇ CSV
+                      </button>
+                    </div>
                     {usersList.length === 0 ? (
                       <p style={{ textAlign: "center", color: "#9e96b5", padding: 30 }}>Nenhum usuário encontrado.</p>
                     ) : usersList.map((u) => (
@@ -1324,6 +1362,10 @@ function UserDetailView({ detail, loading, onBack }: { detail: UserDetail | null
         <div style={{ fontSize: 12, color: "#e0d6ff", padding: "3px 0" }}>Último acesso (app): <b>{detail.lastAccess ? timeAgo(detail.lastAccess) : "nunca"}</b></div>
       </div>
 
+      <div style={{ marginBottom: 12 }}>
+        <ChartCard title="Acessos por dia (30d)" data={detail.dailyAccess} color="#7C5CFF" />
+      </div>
+
       <SectionTitle>Onboarding</SectionTitle>
       {!ob ? (
         <p style={{ fontSize: 11, color: "#9e96b5", lineHeight: 1.5, marginBottom: 16 }}>
@@ -1423,6 +1465,74 @@ function UserDetailView({ detail, loading, onBack }: { detail: UserDetail | null
           </div>
         </>
       )}
+
+      <UserActions userId={detail.id} status={sub?.status ?? "none"} />
     </>
+  );
+}
+
+function UserActions({ userId, status }: { userId: string; status: string }) {
+  const [pushTitle, setPushTitle] = useState("");
+  const [pushBody, setPushBody] = useState("");
+  const [pushResult, setPushResult] = useState("");
+  const [trialResult, setTrialResult] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const inputStyle: React.CSSProperties = {
+    width: "100%", background: "#1a1530", border: "1px solid rgba(167,139,250,0.2)",
+    borderRadius: 10, padding: "10px 12px", color: "#e0d6ff", fontSize: 13,
+    fontFamily: "inherit", outline: "none", boxSizing: "border-box",
+  };
+
+  const sendPush = async () => {
+    if (!pushTitle.trim() || !pushBody.trim()) { setPushResult("Preencha título e mensagem."); return; }
+    setBusy(true); setPushResult("");
+    const res = await fetch(`/api/admin/users/${userId}/push`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: pushTitle.trim(), body: pushBody.trim() }),
+    });
+    const d = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (res.ok) setPushResult(`Enviado para ${d.sent} dispositivo(s).`);
+    else setPushResult(d.error ?? "Erro ao enviar.");
+  };
+
+  const extendTrial = async () => {
+    if (status === "active") return;
+    if (!window.confirm("Estender o trial deste usuário em +7 dias?")) return;
+    setBusy(true); setTrialResult("");
+    const res = await fetch(`/api/admin/users/${userId}/trial`, { method: "POST" });
+    const d = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (res.ok) setTrialResult(`Trial estendido até ${fmtDate(d.trialEndsAt)}.`);
+    else setTrialResult(d.error ?? "Erro ao estender.");
+  };
+
+  return (
+    <div style={{ marginTop: 4 }}>
+      <SectionTitle>Ações</SectionTitle>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+        <input value={pushTitle} onChange={(e) => setPushTitle(e.target.value)} placeholder="Título da notificação" style={inputStyle} />
+        <input value={pushBody} onChange={(e) => setPushBody(e.target.value)} placeholder="Mensagem" style={inputStyle} />
+        <button type="button" onClick={sendPush} disabled={busy}
+          style={{ padding: "12px 14px", borderRadius: 12, border: 0, background: "#22D18B", color: "#0B0B10", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+          🔔 Enviar push
+        </button>
+        {pushResult && <p style={{ fontSize: 11, color: pushResult.startsWith("Enviado") ? "#5EEAD4" : "#FF9F43", margin: 0 }}>{pushResult}</p>}
+      </div>
+
+      {status === "trialing" || status === "none" ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <button type="button" onClick={extendTrial} disabled={busy}
+            style={{ padding: "12px 14px", borderRadius: 12, border: "1px solid rgba(167,139,250,0.3)", background: "#1a1530", color: "#A78BFA", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+            ⏱ Estender trial +7 dias
+          </button>
+          {trialResult && <p style={{ fontSize: 11, color: trialResult.startsWith("Trial") ? "#5EEAD4" : "#FF9F43", margin: 0 }}>{trialResult}</p>}
+        </div>
+      ) : (
+        <p style={{ fontSize: 11, color: "#6a657a", lineHeight: 1.5 }}>Trial não se aplica (status: {status}).</p>
+      )}
+    </div>
   );
 }

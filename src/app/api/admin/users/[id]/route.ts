@@ -1,6 +1,14 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { getLocalDate, getLocalDateFromISO } from "@/lib/utils";
 import { NextRequest, NextResponse } from "next/server";
+
+function pad2(n: number): string { return String(n).padStart(2, "0"); }
+function shiftYMD(dateStr: string, days: number): string {
+  const d = new Date(dateStr + "T12:00:00");
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
 
 // GET /api/admin/users/[id] — perfil completo de um usuário (admin only).
 // Agrega: conta (auth), preferências, respostas do onboarding, assinatura,
@@ -66,6 +74,20 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     .map(([module, v]) => ({ module, count: v.count, lastAt: v.lastAt }))
     .sort((a, b) => b.count - a.count);
 
+  // Curva de acessos por dia (últimos 30d, local) a partir dos pageviews.
+  const today = getLocalDate();
+  const dayCounts: Record<string, number> = {};
+  for (let i = 0; i < 30; i++) dayCounts[shiftYMD(today, -29 + i)] = 0;
+  for (const v of views ?? []) {
+    const d = getLocalDateFromISO(v.created_at);
+    if (d in dayCounts) dayCounts[d]++;
+  }
+  const dailyAccess: { date: string; count: number }[] = [];
+  for (let i = 0; i < 30; i++) {
+    const d = shiftYMD(today, -29 + i);
+    dailyAccess.push({ date: d, count: dayCounts[d] ?? 0 });
+  }
+
   // Chat com a Maya
   const { count: chatCount } = await admin.from("chat_messages").select("*", { count: "exact", head: true }).eq("user_id", id).then((r) => ({ count: r.count ?? 0 }));
 
@@ -105,6 +127,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     },
     pwa: pwaRows ?? [],
     lastAccess,
+    dailyAccess,
     modules,
     chatCount,
     memoryCount,
