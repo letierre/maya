@@ -1,5 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { toImageBlock } from "@/lib/llm";
+import { toImageBlock, isThinkingModel } from "@/lib/llm";
 import { logAiUsage } from "@/lib/ai-usage";
 import { logError } from "@/lib/error-log";
 import { MAYA_MODEL } from "@/lib/maya-constants";
@@ -68,7 +68,7 @@ export async function chatLLM(
       body: JSON.stringify({
         model: MAYA_MODEL,
         max_tokens: maxTokens,
-        temperature: 0.7,
+        ...(!isThinkingModel(MAYA_MODEL) ? { temperature: 0.7 } : {}),
         system,
         messages: anthropicMessages,
       }),

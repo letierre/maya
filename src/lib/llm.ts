@@ -20,6 +20,13 @@ export function toImageBlock(dataUrl: string): ContentBlock {
   };
 }
 
+/** Modelos com "thinking" (Sonnet/Opus 5) rejeitam `temperature` != 1 — enviar
+ *  derruba a chamada com 400. Para eles omitimos `temperature`: o thinking é o
+ *  mecanismo de variabilidade, não o sampling de temperatura. */
+export function isThinkingModel(model: string): boolean {
+  return model === "claude-sonnet-5" || model === "claude-opus-5" || model === "claude-fable-5-1";
+}
+
 export async function callLLM(
   systemPrompt: string,
   userMessage: string | ContentBlock[],
@@ -45,7 +52,7 @@ export async function callLLM(
       body: JSON.stringify({
         model,
         max_tokens: maxTokens,
-        ...(options?.temperature !== undefined ? { temperature: options.temperature } : {}),
+        ...(options?.temperature !== undefined && !isThinkingModel(model) ? { temperature: options.temperature } : {}),
         system: systemPrompt,
         messages: [{ role: "user", content: userContent }],
       }),
