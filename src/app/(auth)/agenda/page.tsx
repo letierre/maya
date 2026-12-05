@@ -475,6 +475,14 @@ function AgendaPage() {
     setColorOpen(false); setRepeatPending(null);
   };
 
+  // Tarefas aparecem por padrão no resumo da semana (são pontuais); compromissos
+  // (muitas vezes recorrentes/cotidianos) ficam fora por padrão. O toggle
+  // "Mostrar no resumo" permite mudar caso a caso.
+  const chooseItemType = (type: "compromisso" | "tarefa") => {
+    setNewItemType(type);
+    setNewShowInHub(type === "tarefa");
+  };
+
   const openEditor = (item: AgendaItem) => {
     setNewItemType(item.item_type as "compromisso" | "tarefa");
     setNewTitle(item.title);
@@ -1183,7 +1191,7 @@ function AgendaPage() {
                   return (
                     <button key={label} type="button"
                       onClick={() => {
-                        setNewItemType("compromisso");
+                        chooseItemType("compromisso");
                         setNewStartTime(`${String(h).padStart(2, "0")}:00`);
                         setNewEndTime(`${String(h + 1).padStart(2, "0")}:00`);
                         setNewDate(selectedDate);
@@ -1221,7 +1229,7 @@ function AgendaPage() {
                       const eh = Math.floor(endTotal / 60);
                       const em = endTotal % 60;
                       const end = `${String(eh).padStart(2, "0")}:${String(em).padStart(2, "0")}`;
-                      setNewItemType("compromisso");
+                      chooseItemType("compromisso");
                       setNewStartTime(start);
                       setNewEndTime(end);
                       setNewDate(selectedDate);
@@ -1465,7 +1473,7 @@ function AgendaPage() {
               </button>
             </div>
             <button type="button" onClick={() => {
-              setNewItemType("compromisso");
+              chooseItemType("compromisso");
               setNewStartTime(editingItem.start_time?.slice(0,5) || "09:00");
               setNewEndTime(editingItem.end_time?.slice(0,5) || "10:00");
               setNewEmoji(editingItem.emoji || "");
@@ -1547,7 +1555,7 @@ function AgendaPage() {
 
       {/* ── FAB (Dia) ────────────────────────────────────────── */}
       {(activeModule === "agenda" && viewMode === "dia") && (
-        <button type="button" onClick={() => { setNewItemType("tarefa"); setNewDate(selectedDate); setShowNewItem(true); }}
+        <button type="button" onClick={() => { chooseItemType("tarefa"); setNewDate(selectedDate); setShowNewItem(true); }}
           style={{
             position: "fixed", bottom: 84, right: 20, zIndex: 40,
             width: 56, height: 56, borderRadius: "50%",
@@ -1617,14 +1625,14 @@ function AgendaPage() {
 
             {/* Type toggle */}
             <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
-              <button type="button" onClick={() => setNewItemType("compromisso")}
+              <button type="button" onClick={() => chooseItemType("compromisso")}
                 style={{
                   flex: 1, padding: "10px 0", borderRadius: 12, border: 0, cursor: "pointer",
                   fontFamily: "inherit", fontSize: 13, fontWeight: 700,
                   background: newItemType === "compromisso" ? "#7C5CFF" : "#1a1530",
                   color: newItemType === "compromisso" ? "#fff" : "#9e96b5",
                 }}>{tr("ag_compromisso")}</button>
-              <button type="button" onClick={() => setNewItemType("tarefa")}
+              <button type="button" onClick={() => chooseItemType("tarefa")}
                 style={{
                   flex: 1, padding: "10px 0", borderRadius: 12, border: 0, cursor: "pointer",
                   fontFamily: "inherit", fontSize: 13, fontWeight: 700,
@@ -1813,7 +1821,18 @@ function AgendaPage() {
             )}
 
             {/* Mostrar no hub (resumo da semana) */}
-            <button type="button" onClick={() => setNewShowInHub(v => !v)}
+            <button type="button" onClick={() => {
+              // Desmarcar uma tarefa exige confirmação (tarefas devem aparecer por padrão).
+              if (newItemType === "tarefa" && newShowInHub) {
+                showConfirm(
+                  tr("ag_ocultar_tarefa_aviso"),
+                  () => setNewShowInHub(false),
+                  { okLabel: tr("ag_ocultar"), cancelLabel: tr("ag_manter"), okColor: "#7C5CFF" },
+                );
+              } else {
+                setNewShowInHub(v => !v);
+              }
+            }}
               style={{
                 marginTop: 14, width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between",
                 padding: "10px 12px", borderRadius: 12, border: "1px solid rgba(167,139,250,0.15)",
