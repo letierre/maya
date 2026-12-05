@@ -303,7 +303,7 @@ function AgendaPage() {
   const [newNotify, setNewNotify] = useState<number | null>(null);
   const [newDueDate, setNewDueDate] = useState("");
   const [newLinkedGoalId, setNewLinkedGoalId] = useState("");
-  const [newShowInHub, setNewShowInHub] = useState(false);
+  const [newShowInHub, setNewShowInHub] = useState(true);
   const [newOpen, setNewOpen] = useState(false); // tarefa "em aberto" (sem dia)
   const [saving, setSaving] = useState(false);
   const [activeGoals, setActiveGoals] = useState<any[]>([]);
@@ -471,7 +471,7 @@ function AgendaPage() {
     setNewTitle(""); setNewEmoji(""); setNewPriority("importante_nao_urgente");
     setNewStartTime("09:00"); setNewEndTime("10:00");
     setNewDescription(""); setNewColor("#7C5CFF"); setNewArea("");
-    setNewRepeat("none"); setNewNotify(null); setNewDueDate(""); setNewLinkedGoalId(""); setNewShowInHub(false); setNewOpen(false);
+    setNewRepeat("none"); setNewNotify(null); setNewDueDate(""); setNewLinkedGoalId(""); setNewShowInHub(true); setNewOpen(false);
     setColorOpen(false); setRepeatPending(null);
   };
 
