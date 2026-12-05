@@ -304,6 +304,9 @@ function AgendaPage() {
   const [newDueDate, setNewDueDate] = useState("");
   const [newLinkedGoalId, setNewLinkedGoalId] = useState("");
   const [newShowInHub, setNewShowInHub] = useState(true);
+  // Registra se o usuário ocultou manualmente uma tarefa (via popup) para que,
+  // ao voltar para "tarefa", a gente respeite a decisão dele em vez de re-marcar.
+  const [hubHiddenByUser, setHubHiddenByUser] = useState(false);
   const [newOpen, setNewOpen] = useState(false); // tarefa "em aberto" (sem dia)
   const [saving, setSaving] = useState(false);
   const [activeGoals, setActiveGoals] = useState<any[]>([]);
@@ -472,7 +475,7 @@ function AgendaPage() {
     setNewStartTime("09:00"); setNewEndTime("10:00");
     setNewDescription(""); setNewColor("#7C5CFF"); setNewArea("");
     setNewRepeat("none"); setNewNotify(null); setNewDueDate(""); setNewLinkedGoalId(""); setNewShowInHub(true); setNewOpen(false);
-    setColorOpen(false); setRepeatPending(null);
+    setColorOpen(false); setRepeatPending(null); setHubHiddenByUser(false);
   };
 
   // Tarefas aparecem por padrão no resumo da semana (são pontuais); compromissos
@@ -480,7 +483,8 @@ function AgendaPage() {
   // "Mostrar no resumo" permite mudar caso a caso.
   const chooseItemType = (type: "compromisso" | "tarefa") => {
     setNewItemType(type);
-    setNewShowInHub(type === "tarefa");
+    // Tarefa marca por padrão; respeita uma ocultação manual via popup. Compromisso desmarca.
+    setNewShowInHub(type === "tarefa" ? !hubHiddenByUser : false);
   };
 
   const openEditor = (item: AgendaItem) => {
@@ -499,6 +503,7 @@ function AgendaPage() {
     setNewDueDate(item.due_date || "");
     setNewLinkedGoalId(item.linked_goal_id || "");
     setNewShowInHub(item.show_in_hub !== false);
+    setHubHiddenByUser(false);
     setEditingId(realId(item));
     setEditingIsRepeat(isRepeatingItem(item));
     const isCross = (item.id || "").includes("_cross");
@@ -1826,11 +1831,14 @@ function AgendaPage() {
               if (newItemType === "tarefa" && newShowInHub) {
                 showConfirm(
                   tr("ag_ocultar_tarefa_aviso"),
-                  () => setNewShowInHub(false),
+                  () => { setNewShowInHub(false); setHubHiddenByUser(true); },
                   { okLabel: tr("ag_ocultar"), cancelLabel: tr("ag_manter"), okColor: "#7C5CFF" },
                 );
               } else {
-                setNewShowInHub(v => !v);
+                const next = !newShowInHub;
+                setNewShowInHub(next);
+                // Remarcar manualmente anula a ocultação anterior (volta ao padrão).
+                if (next) setHubHiddenByUser(false);
               }
             }}
               style={{
