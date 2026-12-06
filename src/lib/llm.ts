@@ -64,7 +64,7 @@ export async function callLLM(
 
   if (!response.ok) {
     const err = await response.text();
-    logError({ path: "lib/llm.callLLM", message: `Claude API error (${response.status}): ${err.slice(0, 200)}`, status: response.status, userId: options?.userId, meta: { feature: options?.feature, model } });
+    logError({ path: "lib/llm.callLLM", message: `Claude API error (${response.status}): ${err.slice(0, 200)}`, status: response.status, userId: options?.userId, meta: { feature: options?.feature, model }, notifyAdmins: true });
     throw new Error(`Claude API error (${response.status}): ${err.slice(0, 200)}`);
   }
 

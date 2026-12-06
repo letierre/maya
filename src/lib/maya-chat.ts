@@ -80,6 +80,7 @@ export async function chatLLM(
       message: controller.signal.aborted ? `Claude API timeout após ${LLM_TIMEOUT_MS}ms` : String(err),
       userId: meta?.userId,
       meta: { feature: meta?.feature },
+      notifyAdmins: true,
     });
     throw controller.signal.aborted ? new Error(`Claude API timeout (${LLM_TIMEOUT_MS}ms)`) : err;
   } finally {
@@ -88,7 +89,7 @@ export async function chatLLM(
 
   if (!response.ok) {
     const err = await response.text();
-    logError({ path: "maya-chat chatLLM", message: `Claude API error (${response.status}): ${err.slice(0, 200)}`, status: response.status, userId: meta?.userId, meta: { feature: meta?.feature } });
+    logError({ path: "maya-chat chatLLM", message: `Claude API error (${response.status}): ${err.slice(0, 200)}`, status: response.status, userId: meta?.userId, meta: { feature: meta?.feature }, notifyAdmins: true });
     throw new Error(`Claude API error (${response.status}): ${err.slice(0, 200)}`);
   }
 
