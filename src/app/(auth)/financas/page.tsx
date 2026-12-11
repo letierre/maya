@@ -15,6 +15,7 @@ import { BudgetModal } from "@/components/financas/BudgetModal";
 import { AddTypeSheet } from "@/components/financas/AddTypeSheet";
 import { CategoryManager } from "@/components/financas/CategoryManager";
 import { FinanceSettingsSheet } from "@/components/financas/FinanceSettingsSheet";
+import { FinancasReports } from "@/components/financas/FinancasReports";
 
 // ── Currency ──────────────────────────────────────────────────────────────────
 
@@ -200,7 +201,7 @@ const AMBER = "#f59e0b";
 
 // ── Tab type ──────────────────────────────────────────────────────────────────
 
-type Tab = "overview" | "transactions" | "budget";
+type Tab = "overview" | "transactions" | "budget" | "reports";
 
 type MonthStat = { month: string; receitas: number; despesas: number };
 
@@ -601,6 +602,9 @@ export default function FinancasPage() {
         </button>
         <button type="button" onClick={() => setTab("budget")} style={tabBtn(tab === "budget")}>
           {tFn(lang, "fin_orcamento")}
+        </button>
+        <button type="button" onClick={() => setTab("reports")} style={tabBtn(tab === "reports")}>
+          {tFn(lang, "fin_tab_relatorios")}
         </button>
       </div>
 
@@ -1196,6 +1200,16 @@ export default function FinancasPage() {
               )}
             </div>
           </div>
+        )}
+
+        {/* ═══ TAB: RELATÓRIOS ═══ */}
+        {tab === "reports" && (
+          <FinancasReports
+            currency={currency}
+            userCategories={userCategories}
+            customCat={customCat}
+            lang={lang}
+          />
         )}
 
       </div>
