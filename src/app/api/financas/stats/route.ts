@@ -39,14 +39,12 @@ export async function GET(req: NextRequest) {
     else bucket.despesas += amount;
   }
 
-  const months = Array.from(totals.entries()).map(([month, v]) => ({ month, ...v }));
-
   // Saldo acumulado: receitas − despesas de TODOS os lançamentos até o fim do
   // mês âncora. É o "dinheiro disponível" que rola de um mês para o outro
   // (a sobra de novembro entra em dezembro).
   const { data: allData, error: allError } = await supabase
     .from("financial_transactions")
-    .select("type, amount")
+    .select("date, type, amount")
     .eq("user_id", user.id)
     .lt("date", endExclusive);
 
@@ -59,6 +57,22 @@ export async function GET(req: NextRequest) {
     if (t.type === "receita") receitasAcumuladas += amount;
     else despesasAcumuladas += amount;
   }
+
+  // Sobra que entra em cada mês (saldo inicial): tudo acumulado antes do 1º dia
+  // do mês. Entra como "entrada" no gráfico de tendência, para o mês não parecer
+  // que só teve gasto quando a sobra do mês anterior bancou as despesas.
+  let running = 0;
+  for (const t of (allData ?? [])) {
+    if ((t.date as string) < start) {
+      const amount = Number(t.amount) || 0;
+      running += t.type === "receita" ? amount : -amount;
+    }
+  }
+  const months = Array.from(totals.entries()).map(([month, v]) => {
+    const sobra = Math.round(running * 100) / 100;
+    running += v.receitas - v.despesas;
+    return { month, receitas: v.receitas, despesas: v.despesas, sobra };
+  });
 
   return NextResponse.json({ months, saldo_acumulado: receitasAcumuladas - despesasAcumuladas });
 }

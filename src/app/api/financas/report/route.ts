@@ -33,10 +33,13 @@ function monthKeys(from: string, to: string): string[] {
   return out;
 }
 
-// GET /api/financas/report?from=YYYY-MM-DD&to=YYYY-MM-DD
-// Consolidado do período + comparação com o período anterior de igual duração.
-// Retorna totais (receitas/despesas/saldo), despesas por categoria (com série
-// mensal) e o mapa de despesas por categoria do período anterior.
+// GET /api/financas/report?from=YYYY-MM-DD&to=YYYY-MM-DD[&prevFrom=&prevTo=]
+// Consolidado do período + comparação com o período anterior. Por padrão o
+// período anterior é uma janela de igual duração encostada em `from`; o cliente
+// pode passar prevFrom/prevTo explícitos (ex.: "este mês" compara contra o mês
+// calendário anterior completo). Retorna totais (receitas/despesas/saldo),
+// despesas por categoria (com série mensal) e o mapa de despesas por categoria
+// do período anterior.
 export async function GET(req: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -50,10 +53,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "from/to inválidos (esperado YYYY-MM-DD, from ≤ to)" }, { status: 400 });
   }
 
-  // Período anterior de mesma duração, encostado em `from`.
-  const prevTo = shiftDays(from, -1);
+  // Período anterior: por padrão, janela de mesma duração encostada em `from`.
+  // O cliente pode passar prevFrom/prevTo explícitos (ex.: "este mês" compara
+  // contra o mês calendário anterior completo, não uma janela parcial).
   const lenDays = Math.round((new Date(to + "T12:00:00").getTime() - new Date(from + "T12:00:00").getTime()) / 86400000) + 1;
-  const prevFrom = shiftDays(from, -lenDays);
+  let prevTo = shiftDays(from, -1);
+  let prevFrom = shiftDays(from, -lenDays);
+  const qPrevFrom = sp.get("prevFrom") ?? "";
+  const qPrevTo = sp.get("prevTo") ?? "";
+  if (qPrevFrom && qPrevTo && re.test(qPrevFrom) && re.test(qPrevTo) && qPrevFrom <= qPrevTo && qPrevTo < from) {
+    prevFrom = qPrevFrom;
+    prevTo = qPrevTo;
+  }
 
   const { data: rows, error } = await supabase
     .from("financial_transactions")

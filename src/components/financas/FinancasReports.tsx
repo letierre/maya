@@ -33,6 +33,20 @@ function shiftDays(ymd: string, days: number): string {
   d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
+function toYMD(d: Date): string { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+// Janela de comparação: por padrão, igual duração encostada em `from`. Para
+// "este mês" (período parcial), compara contra o mês calendário anterior
+// completo — senão categorias de começo de mês ficam com base minúscula e o
+// % de variação explode (ex.: +2629% em algo que na verdade caiu).
+function prevWindow(f: string, t: string, preset: Preset): { prevFrom: string; prevTo: string } {
+  const prevTo = shiftDays(f, -1);
+  const lenDays = Math.round((new Date(t + "T12:00:00").getTime() - new Date(f + "T12:00:00").getTime()) / 86400000) + 1;
+  if (preset === "mes") {
+    const [y, m] = f.split("-").map(Number);
+    return { prevFrom: toYMD(new Date(y, m - 2, 1)), prevTo: toYMD(new Date(y, m - 1, 0)) };
+  }
+  return { prevFrom: shiftDays(f, -lenDays), prevTo };
+}
 function monthShort(ym: string, lang: Lang): string {
   const [y, m] = ym.split("-").map(Number);
   const loc = lang === "en" ? "en-US" : lang === "es" ? "es-ES" : "pt-BR";
@@ -101,16 +115,17 @@ export function FinancasReports({ currency, userCategories, customCat, lang }: {
     return c.emoji;
   };
 
-  const load = async (f: string, t: string) => {
+  const load = async (f: string, t: string, p: Preset) => {
     setLoading(true); setError(false); setSelectedCat(null);
-    const res = await fetch(`/api/financas/report?from=${f}&to=${t}`);
+    const { prevFrom, prevTo } = prevWindow(f, t, p);
+    const res = await fetch(`/api/financas/report?from=${f}&to=${t}&prevFrom=${prevFrom}&prevTo=${prevTo}`);
     if (res.ok) setData(await res.json());
     else setError(true);
     setLoading(false);
   };
 
   // Primeira carga: este mês.
-  useEffect(() => { load(from, to); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { load(from, to, "mes"); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   const applyPreset = (p: Preset) => {
     setPreset(p);
@@ -120,13 +135,13 @@ export function FinancasReports({ currency, userCategories, customCat, lang }: {
       : p === "6m" ? shiftDays(today, -179)
       : shiftDays(today, -364);
     setFrom(f); setTo(today);
-    load(f, today);
+    load(f, today, p);
   };
 
   const applyCustom = () => {
     if (!customFrom || !customTo || customFrom > customTo) return;
     setFrom(customFrom); setTo(customTo);
-    load(customFrom, customTo);
+    load(customFrom, customTo, "custom");
   };
 
   // ── Derivados ────────────────────────────────────────────────────────────────

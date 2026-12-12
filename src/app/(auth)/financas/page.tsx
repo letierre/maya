@@ -203,7 +203,7 @@ const AMBER = "#f59e0b";
 
 type Tab = "overview" | "transactions" | "budget" | "reports";
 
-type MonthStat = { month: string; receitas: number; despesas: number };
+type MonthStat = { month: string; receitas: number; despesas: number; sobra: number };
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
@@ -272,16 +272,17 @@ function DeleteConfirm({ onConfirm, onCancel, lang }: { onConfirm: () => void; o
 // ── Trend chart (SVG, sem dependência) ────────────────────────────────────────
 
 function TrendChart({ months, lang }: { months: MonthStat[]; lang: Lang }) {
-  const W = 320, H = 150, PT = 12, PB = 20;
+  const W = 320, H = 150, PT = 12, PB = 20, PL = 10, PR = 10;
   const n = months.length;
   const plotH = H - PT - PB;
-  const max = Math.max(1, ...months.map((m) => Math.max(m.despesas, m.receitas)));
-  const px = (i: number) => (n === 1 ? W / 2 : (i / (n - 1)) * W);
+  const inc = (m: MonthStat) => Math.max(0, m.receitas + (m.sobra ?? 0));
+  const max = Math.max(1, ...months.map((m) => Math.max(m.despesas, inc(m))));
+  const px = (i: number) => (n === 1 ? W / 2 : PL + (i / (n - 1)) * (W - PL - PR));
   const py = (v: number) => PT + (1 - v / max) * plotH;
   const base = PT + plotH;
 
   const expPts = months.map((m, i) => `${px(i)},${py(m.despesas)}`);
-  const incPts = months.map((m, i) => `${px(i)},${py(m.receitas)}`);
+  const incPts = months.map((m, i) => `${px(i)},${py(inc(m))}`);
   const area = `M ${px(0)},${base} L ${expPts.join(" L ")} L ${px(n - 1)},${base} Z`;
 
   return (
@@ -302,6 +303,9 @@ function TrendChart({ months, lang }: { months: MonthStat[]; lang: Lang }) {
         <polyline points={incPts.join(" ")} fill="none" stroke={GREEN} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" opacity="0.75" />
         {months.map((m, i) => (
           <circle key={m.month} cx={px(i)} cy={py(m.despesas)} r="2.5" fill={RED} />
+        ))}
+        {months.map((m, i) => (
+          <circle key={`inc-${m.month}`} cx={px(i)} cy={py(inc(m))} r="2" fill={GREEN} opacity="0.9" />
         ))}
         {months.map((m, i) => (
           <text key={m.month} x={px(i)} y={H - 6} textAnchor="middle" fontSize="9" fill={TEXT_SEC}>
@@ -629,7 +633,7 @@ export default function FinancasPage() {
                     </span>
                     <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
                       <span style={{ width: 8, height: 8, borderRadius: "50%", background: GREEN }} />
-                      {tFn(lang, "fin_receitas")}
+                      {tFn(lang, "fin_entradas")}
                     </span>
                   </div>
                   <TrendChart months={stats} lang={lang} />
