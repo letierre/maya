@@ -36,7 +36,7 @@ export function WeekMetricsGrid({ metrics }: WeekMetricsGridProps) {
         value={metrics.variation == null ? "—" : metrics.variation > 0 ? `+${metrics.variation}%` : `${metrics.variation}%`}
         accent={metrics.variation == null ? "#6a657a" : metrics.variation > 0 ? "#22D18B" : "#FF5C5C"}
         icon="📊"
-        sub={metrics.variation == null ? undefined : t("wm_vs_semana")}
+        sub={metrics.variation == null ? t("wm_sem_baseline") : t("wm_vs_semana")}
       />
     </div>
   );

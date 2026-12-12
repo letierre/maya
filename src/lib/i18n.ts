@@ -2305,6 +2305,7 @@ const translations: Record<Lang, Record<string, string>> = {
     wm_concentrado: "Concentrado",
     wm_variacao: "Variação",
     wm_vs_semana: "vs. semana passada",
+    wm_sem_baseline: "sem semana anterior",
 
     fs_pedras_semana: "Pedras da semana",
     fs_definir: "Definir",
@@ -5071,6 +5072,7 @@ const translations: Record<Lang, Record<string, string>> = {
     wm_concentrado: "Concentrado",
     wm_variacao: "Variación",
     wm_vs_semana: "vs. semana pasada",
+    wm_sem_baseline: "sin semana anterior",
 
     fs_pedras_semana: "Piedras de la semana",
     fs_definir: "Definir",
@@ -7837,6 +7839,7 @@ const translations: Record<Lang, Record<string, string>> = {
     wm_concentrado: "Focused",
     wm_variacao: "Variation",
     wm_vs_semana: "vs. last week",
+    wm_sem_baseline: "no prior week",
 
     fs_pedras_semana: "This week's stones",
     fs_definir: "Set",

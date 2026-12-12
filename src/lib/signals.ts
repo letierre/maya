@@ -676,20 +676,42 @@ function detectPlan(
 function calculateMetrics(current: WeekData, history: WeekData[], lang: Lang): PlanAnalytics {
   const lifeAreas = Object.keys(AREA_KEYS).filter((k) => k !== "outros");
 
-  // Mais forte / precisa de atenção — por % de conclusão.
-  // Só conta como "forte" uma área com algo já concluído; só "precisa de atenção"
-  // uma área ainda incompleta. Evita as duas apontando para a mesma área quando
-  // nada foi concluído ainda.
+  // Mais forte: maior % de conclusão entre as áreas com algo já feito.
+  // Se nada foi concluído ainda, mostra a área com mais tarefas (foco atual da
+  // semana) — assim o indicador nunca fica vazio quando há plano.
   let strongest = "—";
-  let weakest = "—";
+  let strongestTasks = 0;
   let bestPct = -1;
-  let worstPct = Infinity;
   for (const [key, tot] of Object.entries(current.totalByArea)) {
     if (key === "outros" || tot === 0) continue;
     const done = current.doneByArea[key] || 0;
     const pct = done / tot;
     if (done > 0 && pct > bestPct) { bestPct = pct; strongest = areaLabel(key, lang); }
-    if (done < tot && pct < worstPct) { worstPct = pct; weakest = areaLabel(key, lang); }
+    if (tot > strongestTasks) strongestTasks = tot;
+  }
+  if (strongest === "—") {
+    for (const [key, tot] of Object.entries(current.totalByArea)) {
+      if (key === "outros" || tot === 0) continue;
+      if (tot === strongestTasks) { strongest = areaLabel(key, lang); break; }
+    }
+  }
+
+  // Precisa de atenção: menor % de conclusão entre as áreas ainda incompletas,
+  // com desempate pela maior quantidade de tarefas pendentes.
+  let weakest = "—";
+  let worstPct = Infinity;
+  let weakestPending = -1;
+  for (const [key, tot] of Object.entries(current.totalByArea)) {
+    if (key === "outros" || tot === 0) continue;
+    const done = current.doneByArea[key] || 0;
+    if (done >= tot) continue; // área já 100% concluída
+    const pct = done / tot;
+    const pending = tot - done;
+    if (pct < worstPct || (pct === worstPct && pending > weakestPending)) {
+      worstPct = pct;
+      weakestPending = pending;
+      weakest = areaLabel(key, lang);
+    }
   }
 
   // Equilíbrio: quão distribuída a semana está entre as 8 áreas da vida.
