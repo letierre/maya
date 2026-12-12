@@ -17,7 +17,7 @@ import { MayaAvatar } from "@/components/MayaAvatar";
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
 
-const BG = "#0B0B10";
+const BG = "oklch(.12 .012 270)";
 const SURFACE = "#151520";
 const CARD = "#1a1530";
 const BORDER = "rgba(167,139,250,0.15)";
@@ -227,7 +227,7 @@ export default function FinancasRegistrarPage() {
   // ── Header ────────────────────────────────────────────────────────────────
   const Header = ({ onBack, title }: { onBack: () => void; title: string }) => (
     <div style={{
-      background: `linear-gradient(160deg, ${ACCENT}, #5B3FCF)`,
+      background: `linear-gradient(135deg, #7C5CFF, #A78BFA)`,
       padding: "44px 20px 20px",
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>

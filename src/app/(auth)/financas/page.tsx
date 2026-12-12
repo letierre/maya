@@ -186,7 +186,7 @@ function buildBudgetRows(
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
 
-const BG = "#0B0B10";
+const BG = "oklch(.12 .012 270)";
 const SURFACE = "#151520";
 const CARD = "#1a1530";
 const BORDER = "rgba(167,139,250,0.15)";
@@ -198,6 +198,15 @@ const ACCENT_SOFT = "rgba(124,92,255,0.08)";
 const RED = "#FF5C5C";
 const GREEN = "#22c55e";
 const AMBER = "#f59e0b";
+// Fundo de página padrão da Maya: dois brilhos violeta sutis sobre o fundo
+// (o mesmo usado em histórico/diário/nutrição), em vez do preto puro.
+const PAGE_BG = `
+  radial-gradient(ellipse 80% 50% at 20% 0%, oklch(.47 .18 270 / .20) 0%, transparent 50%),
+  radial-gradient(ellipse 100% 60% at 100% 100%, oklch(.5 .14 270 / .15) 0%, transparent 60%),
+  ${BG}
+`;
+// Gradiente de acento padrão da Maya (violeta → lavanda).
+const GRAD = "linear-gradient(135deg, #7C5CFF, #A78BFA)";
 
 // ── Tab type ──────────────────────────────────────────────────────────────────
 
@@ -224,7 +233,7 @@ const cardStyle: React.CSSProperties = {
 
 const dateInputS: React.CSSProperties = {
   flex: 1, padding: "8px 10px", borderRadius: 10,
-  border: `1px solid ${BORDER}`, background: "#0B0B10",
+  border: `1px solid ${BORDER}`, background: BG,
   fontFamily: "inherit", fontSize: 12, color: TEXT, outline: "none",
   colorScheme: "dark",
 };
@@ -492,14 +501,14 @@ export default function FinancasPage() {
   }
 
   return (
-    <div style={{ minHeight: "100dvh", background: BG, paddingBottom: 110 }}>
+    <div style={{ minHeight: "100dvh", background: PAGE_BG, paddingBottom: 110 }}>
       <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
 
       {/* ── Header ── */}
       <div style={{
         background: `
-          radial-gradient(ellipse 80% 60% at 50% 0%, rgba(167,139,250,0.35) 0%, transparent 60%),
-          linear-gradient(170deg, #1a1040 0%, #1a1530 40%, ${BG} 100%)
+          radial-gradient(ellipse 80% 60% at 50% 0%, oklch(.58 .18 270 / .18) 0%, transparent 60%),
+          linear-gradient(170deg, oklch(.22 .045 270) 0%, oklch(.15 .022 270) 45%, transparent 100%)
         `,
         padding: "44px 20px 28px", position: "relative", overflow: "hidden",
       }}>
@@ -620,7 +629,7 @@ export default function FinancasPage() {
             {/* Tendência */}
             {stats.length > 0 && (
               <div style={cardStyle}>
-                <div style={{ height: 3, background: `linear-gradient(90deg, ${ACCENT}, #5B3FCF)` }} />
+                <div style={{ height: 3, background: `${GRAD}` }} />
                 <div style={{ padding: "14px 16px" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
                     <p style={sectionTitle}>{tFn(lang, "fin_tendencia")}</p>
@@ -683,7 +692,7 @@ export default function FinancasPage() {
             {/* Spending by category */}
             {spendByCategory.length > 0 && (
               <div style={cardStyle}>
-                <div style={{ height: 3, background: `linear-gradient(90deg, ${ACCENT}, #5B3FCF)` }} />
+                <div style={{ height: 3, background: `${GRAD}` }} />
                 <div style={{ padding: "14px 16px" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                     <p style={sectionTitle}>{tFn(lang, "fin_categorias_despesas")}</p>
@@ -736,7 +745,7 @@ export default function FinancasPage() {
 
               return (
               <div style={cardStyle}>
-                <div style={{ height: 3, background: `linear-gradient(90deg, ${ACCENT}, #5B3FCF)` }} />
+                <div style={{ height: 3, background: `${GRAD}` }} />
                 <div style={{ padding: "14px 16px" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
                     <p style={sectionTitle}>{tFn(lang, "fin_orcamento")}</p>
@@ -830,7 +839,7 @@ export default function FinancasPage() {
 
             {/* Financial goals */}
             <div style={cardStyle}>
-              <div style={{ height: 3, background: `linear-gradient(90deg, ${ACCENT}, #5B3FCF)` }} />
+              <div style={{ height: 3, background: `${GRAD}` }} />
               <div style={{ padding: "14px 16px" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: goals.length > 0 ? 12 : 0 }}>
                   <p style={sectionTitle}>{tFn(lang, "fin_metas_fin")}</p>
@@ -904,7 +913,7 @@ export default function FinancasPage() {
         {/* ═══ TAB: TRANSAÇÕES ═══ */}
         {tab === "transactions" && (
           <div style={cardStyle}>
-            <div style={{ height: 3, background: `linear-gradient(90deg, ${ACCENT}, #5B3FCF)` }} />
+            <div style={{ height: 3, background: `${GRAD}` }} />
             <div style={{ padding: "14px 16px" }}>
               {grouped.length === 0 ? (
                 <div style={{ textAlign: "center", padding: "28px 0" }}>
@@ -966,7 +975,7 @@ export default function FinancasPage() {
                                   }
                                 }} style={{
                                   flexShrink: 0, padding: "5px 11px", borderRadius: 20, border: active ? "1.5px solid #7C5CFF" : `1.5px solid ${BORDER}`,
-                                  background: active ? "rgba(124,92,255,0.08)" : "#0B0B10", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
+                                  background: active ? "rgba(124,92,255,0.08)" : BG, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
                                   fontSize: 11, fontWeight: 600, color: active ? "#A78BFA" : TEXT_SEC,
                                 }}>
                                   {catEmoji(c, customCat)} {catLabel(c, lang, customCat, userCategories)}
@@ -998,7 +1007,7 @@ export default function FinancasPage() {
                                 return (
                                   <button key={label} type="button" onClick={() => setFilterSubcats((p) => active ? p.filter((x) => x !== label) : [...p, label])} style={{
                                     flexShrink: 0, padding: "5px 11px", borderRadius: 20, border: active ? "1.5px solid #7C5CFF" : `1.5px solid ${BORDER}`,
-                                    background: active ? "rgba(124,92,255,0.08)" : "#0B0B10", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
+                                    background: active ? "rgba(124,92,255,0.08)" : BG, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
                                     fontSize: 11, fontWeight: 600, color: active ? "#A78BFA" : TEXT_SEC,
                                   }}>
                                     {label}
@@ -1103,7 +1112,7 @@ export default function FinancasPage() {
         {/* ═══ TAB: ORÇAMENTO ═══ */}
         {tab === "budget" && (
           <div style={cardStyle}>
-            <div style={{ height: 3, background: `linear-gradient(90deg, ${ACCENT}, #5B3FCF)` }} />
+            <div style={{ height: 3, background: `${GRAD}` }} />
             <div style={{ padding: "14px 16px" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
                 <p style={sectionTitle}>{tFn(lang, "fin_orcamento_mensal")}</p>
