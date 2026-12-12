@@ -9,8 +9,8 @@ import { useTranslation } from "@/lib/useTranslation";
 const AREAS = [
   { key: "espiritualidade", labelKey: "area_espiritualidade", color: "#F97316", emoji: "✨" }, // top — long label, centered
   { key: "carreira",        labelKey: "area_carreira",        color: "#5EEAD4", emoji: "💼" }, // top-right
-  { key: "desenvolvimento", labelKey: "area_desenvolvimento", color: "#A78BFA", emoji: "🧠" }, // right — short label
-  { key: "familia",         labelKey: "area_familia",         color: "#22D18B", emoji: "🏡" }, // bottom-right
+  { key: "familia",         labelKey: "area_familia",         color: "#22D18B", emoji: "🏡" }, // right — short label
+  { key: "desenvolvimento", labelKey: "area_desenvolvimento", color: "#A78BFA", emoji: "🧠" }, // bottom-right
   { key: "relacionamentos", labelKey: "area_relacionamentos", color: "#EC4899", emoji: "❤️" }, // bottom — long label, centered
   { key: "financas",        labelKey: "area_financas",        color: "#F59E0B", emoji: "💰" }, // bottom-left — longer label
   { key: "lazer",           labelKey: "area_lazer",           color: "#38BDF8", emoji: "🌊" }, // left — short label

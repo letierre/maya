@@ -396,6 +396,7 @@ export interface PlanningStoneSuggestion {
 export interface PlanningCompanionResponse {
   greeting: string;
   strategicFeedback: string;
+  patterns?: string[];
   suggestedStones?: PlanningStoneSuggestion[];
   areaSuggestions?: AreaSuggestion[];
 }

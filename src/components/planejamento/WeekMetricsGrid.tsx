@@ -3,7 +3,7 @@
 import { useTranslation } from "@/lib/useTranslation";
 
 interface WeekMetricsGridProps {
-  metrics: { strongest: string; weakest: string; balance: number; variation: number };
+  metrics: { strongest: string; weakest: string; balance: number | null; variation: number | null };
 }
 
 export function WeekMetricsGrid({ metrics }: WeekMetricsGridProps) {
@@ -26,17 +26,17 @@ export function WeekMetricsGrid({ metrics }: WeekMetricsGridProps) {
       />
       <MetricCard
         label={t("wm_equilibrio")}
-        value={`${metrics.balance}%`}
+        value={metrics.balance != null ? `${metrics.balance}%` : "—"}
         accent="#5EEAD4"
         icon="⚖️"
-        sub={metrics.balance >= 70 ? t("wm_bom") : metrics.balance >= 40 ? t("wm_razoavel") : t("wm_concentrado")}
+        sub={metrics.balance == null ? undefined : metrics.balance >= 70 ? t("wm_bom") : metrics.balance >= 40 ? t("wm_razoavel") : t("wm_concentrado")}
       />
       <MetricCard
         label={t("wm_variacao")}
-        value={metrics.variation > 0 ? `+${metrics.variation}%` : `${metrics.variation}%`}
-        accent={metrics.variation > 0 ? "#22D18B" : "#FF5C5C"}
+        value={metrics.variation == null ? "—" : metrics.variation > 0 ? `+${metrics.variation}%` : `${metrics.variation}%`}
+        accent={metrics.variation == null ? "#6a657a" : metrics.variation > 0 ? "#22D18B" : "#FF5C5C"}
         icon="📊"
-        sub={t("wm_vs_semana")}
+        sub={metrics.variation == null ? undefined : t("wm_vs_semana")}
       />
     </div>
   );

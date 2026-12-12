@@ -30,7 +30,7 @@ interface PlanningCompanionProps {
   onSetStone: (rank: number, text: string) => Promise<void>;
   onEditTask: (task: any) => void;
   onOpenAddTask: (area?: string) => void;
-  planMetrics: { strongest: string; weakest: string; balance: number; variation: number };
+  planMetrics: { strongest: string; weakest: string; balance: number | null; variation: number | null };
   activeCycle?: import("@/types").QuarterlyCycle | null;
 }
 
@@ -239,6 +239,28 @@ export function PlanningCompanion({
               {companionData.strategicFeedback}
             </p>
           </div>
+        </div>
+      )}
+
+      {/* Padrões identificados nas últimas semanas */}
+      {companionData?.patterns && companionData.patterns.length > 0 && (
+        <div
+          style={{
+            background: "rgba(94,234,212,0.05)",
+            borderRadius: 16,
+            border: "1px solid rgba(94,234,212,0.12)",
+            padding: "14px 16px",
+            marginBottom: 16,
+          }}
+        >
+          <p style={{ margin: "0 0 8px", fontSize: 10, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#5EEAD4" }}>
+            📊 {t("plc_padroes")}
+          </p>
+          <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
+            {companionData.patterns.map((p, i) => (
+              <li key={i} style={{ fontSize: 12.5, color: "#d0c8e8", lineHeight: 1.5 }}>{p}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -535,7 +557,7 @@ function OverviewTab({
   companionData: PlanningCompanionResponse | null;
   firstName: string;
   stones: (string | null | undefined)[];
-  planMetrics: { strongest: string; weakest: string; balance: number; variation: number };
+  planMetrics: { strongest: string; weakest: string; balance: number | null; variation: number | null };
   areasWithTasks: string[];
   emptyAreas: string[];
   tasksByArea: (area: string) => any[];
@@ -613,7 +635,7 @@ function OverviewTab({
             {t("wm_equilibrio")}
           </p>
           <p style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "#e0d6ff", fontFamily: "monospace" }}>
-            {planMetrics.balance}%
+            {planMetrics.balance != null ? `${planMetrics.balance}%` : "—"}
           </p>
         </div>
       </div>

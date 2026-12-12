@@ -93,7 +93,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
 
   // Plan insight from Maya
   const [planInsight, setPlanInsight] = useState<{ message: string; action?: { label: string; href: string } } | null>(null);
-  const [planMetrics, setPlanMetrics] = useState<{ strongest: string; weakest: string; balance: number; variation: number }>({ strongest: "—", weakest: "—", balance: 50, variation: 0 });
+  const [planMetrics, setPlanMetrics] = useState<{ strongest: string; weakest: string; balance: number | null; variation: number | null }>({ strongest: "—", weakest: "—", balance: null, variation: null });
   const [insightLoading, setInsightLoading] = useState(true);
 
   // ── Modo Planejamento ──

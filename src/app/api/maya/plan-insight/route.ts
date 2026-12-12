@@ -15,8 +15,8 @@ interface PlanInsight {
 interface PlanMetrics {
   strongest: string;
   weakest: string;
-  balance: number;    // 0–100, higher = more balanced
-  variation: number;  // % change vs last week
+  balance: number | null;    // 0–100, null = sem plano/tarefas
+  variation: number | null;  // % vs semana anterior, null = sem baseline
 }
 
 // ── GET ─────────────────────────────────────────────────────────────────
@@ -55,11 +55,11 @@ export async function GET(req: Request) {
       .slice(0, 3)
       .map((s) => ({ id: s.id, priority: s.priority, message: s.description, action: s.action }));
 
-    const metrics: PlanMetrics = plan ?? { strongest: "—", weakest: "—", balance: 50, variation: 0 };
+    const metrics: PlanMetrics = plan ?? { strongest: "—", weakest: "—", balance: null, variation: null };
 
     return NextResponse.json({ insights, metrics });
   } catch (error) {
     console.error("GET /api/maya/plan-insight error:", error);
-    return NextResponse.json({ insights: [], metrics: { strongest: "—", weakest: "—", balance: 50, variation: 0 } });
+    return NextResponse.json({ insights: [], metrics: { strongest: "—", weakest: "—", balance: null, variation: null } });
   }
 }

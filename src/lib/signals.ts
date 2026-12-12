@@ -54,8 +54,8 @@ export interface Signal {
 export interface PlanAnalytics {
   strongest: string;
   weakest: string;
-  balance: number;   // 0–100
-  variation: number; // % vs semana passada
+  balance: number | null;   // 0–100, null = sem plano/tarefas
+  variation: number | null; // % vs semana anterior, null = sem baseline
 }
 
 export interface SignalResult {
@@ -674,31 +674,42 @@ function detectPlan(
 }
 
 function calculateMetrics(current: WeekData, history: WeekData[], lang: Lang): PlanAnalytics {
-  const areaEntries = Object.entries(current.totalByArea).filter(([, v]) => v > 0);
-  const total = areaEntries.reduce((s, [, v]) => s + v, 0);
+  const lifeAreas = Object.keys(AREA_KEYS).filter((k) => k !== "outros");
 
+  // Mais forte / precisa de atenção — por % de conclusão.
+  // Só conta como "forte" uma área com algo já concluído; só "precisa de atenção"
+  // uma área ainda incompleta. Evita as duas apontando para a mesma área quando
+  // nada foi concluído ainda.
   let strongest = "—";
   let weakest = "—";
   let bestPct = -1;
   let worstPct = Infinity;
   for (const [key, tot] of Object.entries(current.totalByArea)) {
     if (key === "outros" || tot === 0) continue;
-    const pct = (current.doneByArea[key] || 0) / tot;
-    if (pct > bestPct) { bestPct = pct; strongest = areaLabel(key, lang); }
-    if (pct < worstPct) { worstPct = pct; weakest = areaLabel(key, lang); }
+    const done = current.doneByArea[key] || 0;
+    const pct = done / tot;
+    if (done > 0 && pct > bestPct) { bestPct = pct; strongest = areaLabel(key, lang); }
+    if (done < tot && pct < worstPct) { worstPct = pct; weakest = areaLabel(key, lang); }
   }
 
-  let balance = 50;
-  const areaCount = areaEntries.length;
-  if (areaCount > 0 && total > 0) {
-    const ideal = 1 / areaCount;
-    const deviations = areaEntries.map(([, v]) => Math.abs(v / total - ideal));
-    const avgDeviation = deviations.reduce((s, d) => s + d, 0) / areaCount;
-    balance = Math.round(Math.max(0, 100 - avgDeviation * 200));
+  // Equilíbrio: quão distribuída a semana está entre as 8 áreas da vida.
+  // Áreas SEM tarefas contam como 0 — senão uma semana 100% em uma área
+  // pareceria "equilibrada" (o bug anterior só olhava áreas com tarefas).
+  const total = lifeAreas.reduce((s, k) => s + (current.totalByArea[k] || 0), 0);
+  let balance: number | null = null;
+  if (total > 0) {
+    const n = lifeAreas.length;
+    const ideal = 1 / n;
+    const deviations = lifeAreas.map((k) => Math.abs(((current.totalByArea[k] || 0) / total) - ideal));
+    const avgDeviation = deviations.reduce((s, d) => s + d, 0) / n;
+    // Desvio máximo: tudo concentrado em uma única área.
+    const maxDeviation = (2 * (n - 1)) / (n * n);
+    balance = Math.round(Math.max(0, Math.min(100, 100 * (1 - avgDeviation / maxDeviation))));
   }
 
-  let variation = 0;
-  if (history.length > 0 && current.totalTasks > 0) {
+  // Variação: total de tarefas vs a semana anterior mais recente com dados.
+  let variation: number | null = null;
+  if (current.totalTasks > 0 && history.length > 0) {
     const lastWeek = history[0];
     if (lastWeek.totalTasks > 0) {
       variation = Math.round((current.totalTasks - lastWeek.totalTasks) / lastWeek.totalTasks * 100);

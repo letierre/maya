@@ -53,6 +53,7 @@ interface ActiveQuarterlyCycle {
 interface PlanningCompanionResponse {
   greeting: string;
   strategicFeedback: string;
+  patterns?: string[];
   suggestedStones?: { rank: 1 | 2 | 3; text: string; rationale: string }[];
   areaSuggestions?: {
     area: string;
@@ -82,7 +83,7 @@ function buildPlanningPrompt(
   planState: PlanState,
   quarterlyData?: ActiveQuarterlyCycle | null,
   areaVisions?: { area: string; statement: string }[],
-  previousWeek?: PrevWeekSummary | null,
+  previousWeeks?: PrevWeekSummary[],
   recentChatTopics?: string,
   careSignals?: { title: string; description: string; emoji: string }[],
 ): string {
@@ -106,19 +107,18 @@ ${detailLines}
 `;
   }
 
-  // Previous week comparison
-  let previousWeekSection = "";
-  if (previousWeek) {
-    const prevPerArea = previousWeek.perArea.length > 0
-      ? previousWeek.perArea.map(pa => `  ${AREA_EMOJIS[pa.area] || "•"} ${AREA_LABELS[pa.area] || pa.area}: ${pa.done}/${pa.total}`).join("\n")
-      : "  (sem registro de áreas)";
-    previousWeekSection = `
-### SEMANA PASSADA (${previousWeek.weekStart})
-${previousWeek.mainFocus ? `Foco principal: "${previousWeek.mainFocus}"` : "Sem foco definido"}
-Tarefas: ${previousWeek.totalTasks} planejadas, ${previousWeek.doneTasks} concluídas.
-${previousWeek.reviewScore != null ? `Autoavaliação: ${previousWeek.reviewScore}/5` : "Sem autoavaliação registrada."}
-Por área:
-${prevPerArea}
+  // Histórico das últimas semanas (para detectar padrões e comparar)
+  let previousWeeksSection = "";
+  if (previousWeeks && previousWeeks.length > 0) {
+    const weekLines = previousWeeks.map(w => {
+      const perArea = w.perArea.length > 0
+        ? w.perArea.map(pa => `    ${AREA_EMOJIS[pa.area] || "•"} ${AREA_LABELS[pa.area] || pa.area}: ${pa.done}/${pa.total}`).join("\n")
+        : "    (sem registro de áreas)";
+      return `  • ${w.weekStart}: ${w.totalTasks} planejadas, ${w.doneTasks} concluídas${w.mainFocus ? ` · foco "${w.mainFocus}"` : ""}${w.reviewScore != null ? ` · autoavaliação ${w.reviewScore}/5` : ""}\n${perArea}`;
+    }).join("\n");
+    previousWeeksSection = `
+### HISTÓRICO DAS ÚLTIMAS SEMANAS (da mais recente para a mais antiga)
+${weekLines}
 `;
   }
 
@@ -200,14 +200,14 @@ ${areasWithList}
 ${emptyList}
 
 **Total:** ${planState.totalTasks} tarefas planejadas, ${planState.doneTasks} concluídas.
-${areaDetailSection}${previousWeekSection}${quarterlySection}${visionSection}${chatSection}${careSection}
+${areaDetailSection}${previousWeeksSection}${quarterlySection}${visionSection}${chatSection}${careSection}
 ### SUA MISSÃO NESTE MODO
 
-Você é uma estrategista. Os dados acima são o MAPA. Seu conhecimento do usuário (diário, check-ins, metas, memórias, especialistas) é a INTELIGÊNCIA. Combine os dois para ajudar a pessoa a tomar melhores decisões. NÃO seja passiva: o usuário espera que você OPINE, SUGIRA e aponte o que ela não está vendo.
+Você é uma estrategista. Os dados acima são o MAPA. Seu conhecimento do usuário (diário, check-ins, metas, memórias, especialistas) é a INTELIGÊNCIA. Combine os dois para ajudar a pessoa a tomar melhores decisões. NÃO seja passiva: o usuário já está neste modo porque QUER tarefas prontas, estratégia e leitura de padrões. Entregue. NÃO pergunte se ele quer sugestões — ele já quis quando entrou aqui.
 
 **Como pensar:**
-1. Olhe para as áreas vazias. Por que estão vazias? Isso é intencional ou descuido?
-2. COMPARE com a semana passada: o que mudou? Uma área que estava forte agora sumiu? Você está repetindo sempre o mesmo padrão? Diga explicitamente o que fazer de diferente.
+1. Identifique PADRÕES no histórico das últimas semanas: uma área sempre zerada, uma área que vem caindo, um tipo de tarefa que nunca é concluído. Diga o padrão explicitamente e o que fazer de diferente.
+2. COMPARE com as semanas anteriores: o que mudou? Uma área que estava forte sumiu? Você está repetindo sempre o mesmo plano?
 3. Cruze com o que você sabe: se o diário menciona algo, se o check-in mostra um padrão, se uma meta ativa está parada, se um especialista já deu uma recomendação que você ainda não seguiu.
 4. Conecte as pedras com as áreas: as pedras cobrem as áreas certas? Há desequilíbrio (muita tarefa em uma área, zero em outra)?
 5. Traga ESTRATÉGIAS VALIDADAS: se os especialistas (sono, psicologia, nutrição, atividade física, finanças, espiritualidade) já apontaram algo, transforme isso em sugestão concreta desta semana.
@@ -219,7 +219,8 @@ Você DEVE responder EXATAMENTE neste formato JSON (sem texto antes ou depois):
 
 {
   "greeting": "Uma saudação curta e pessoal (1 frase). Use o nome da pessoa se souber. Ex: 'Boa tarde, Leticia! Pronta para planejar a semana?'",
-  "strategicFeedback": "2-4 frases de observação estratégica e OPINIÃO. Aponte o que a pessoa não está vendo: compare com a semana passada, note desequilíbrios, conecte com metas/OKRs/diário/especialistas. Ex: 'Semana passada você concluiu 5 tarefas em carreira, mas lazer ficou zerado de novo — e a especialista de sono já avisou que você precisa desacelerar à noite. Que tal uma pedra de descanso esta semana?'",
+  "strategicFeedback": "2-4 frases de observação estratégica e OPINIÃO. Aponte o que a pessoa não está vendo: compare com as semanas anteriores, note desequilíbrios e padrões, conecte com metas/OKRs/diário/especialistas. Ex: 'Semana passada você concluiu 5 tarefas em carreira, mas lazer ficou zerado de novo — e a especialista de sono já avisou que você precisa desacelerar à noite. Que tal uma pedra de descanso esta semana?'",
+  "patterns": ["Padrão identificado no histórico (1 frase curta, no máximo 3 itens). Ex: 'Lazer ficou zerado nas últimas 3 semanas.'"],
   "suggestedStones": [
     {
       "rank": 1,
@@ -253,10 +254,11 @@ Você DEVE responder EXATAMENTE neste formato JSON (sem texto antes ou depois):
 - Dê sugestões de tarefas para TODAS as 8 áreas da vida (saúde, carreira, finanças, relacionamentos, mente, família, lazer, espiritualidade) — mesmo as que já têm tarefas
 - Se o diário mencionou algo relevante, conecte ("Você escreveu 'me sinto sobrecarregada' e carreira tem 7 tarefas...")
 - Se metas ativas estão paradas, lembre com leveza
-- Se houver dados da SEMANA PASSADA, USE-OS: compare por área e diga o que fazer de diferente — o que repetir, o que parar, o que começar
+- Se houver HISTÓRICO DE SEMANAS ANTERIORES, USE-O: compare por área e diga o que fazer de diferente — o que repetir, o que parar, o que começar. Identifique padrões reais (área sempre zerada, queda progressiva, tarefa que nunca conclui) e liste-os em "patterns"
 - Se especialistas já deram recomendações, traga como ESTRATÉGIA VALIDADA (ex: "a especialista de sono sugeriu X — quer colocar como tarefa esta semana?")
 - Sugira tarefas CONCRETAS e PESSOAIS, baseadas no que você sabe da pessoa
 - NUNCA sugira tarefas genéricas ("Fazer exercício") — sempre contextualize ("Caminhar no parque que você gosta" se isso estiver nas memórias)
+- NUNCA responda apenas "você não tem tarefas na área X, quer sugestões?" — o usuário já está aqui para RECEBER sugestões. Entregue as tarefas prontas, principalmente para as áreas vazias
 - Se não há informação suficiente para personalizar, seja honesta e encorajadora
 - suggestedStones: sugira 0-3 pedras. Se as pedras atuais já são boas, retorne array vazio
 - areaSuggestions: inclua uma entrada para CADA uma das 8 áreas da vida, com 2 a 3 tarefas sugeridas cada. Nas áreas que já têm tarefas, sugira ideias que complementem ou aprofundem o que já existe — não repita títulos já presentes. Considere também áreas dos KRs ativos
@@ -349,54 +351,59 @@ export async function POST(request: Request) {
           .map((h: Record<string, unknown>) => ({ role: h.role as "user" | "assistant", content: h.content as string }))
       : [];
 
-    // Monday of the previous week (relative to the week being planned, not "today")
-    const prevWeekStart = (() => {
+    // Semanas anteriores (3, da mais recente para a mais antiga) — para a Maya
+    // cruzar o histórico e detectar padrões, não só comparar com a última semana.
+    const prevWeekStarts = [1, 2, 3].map((weeksBack) => {
       const d = new Date(weekStart + "T12:00:00");
-      d.setDate(d.getDate() - 7);
+      d.setDate(d.getDate() - weeksBack * 7);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    })();
+    });
 
     const admin = getSupabaseAdmin();
 
-    // ── Contexto único (mesma fonte do chat/home/nudge) + semana anterior + sinais ──
-    const [ctx, prevWeekRes, careSignals] = await Promise.all([
+    // ── Contexto único (mesma fonte do chat/home/nudge) + histórico de semanas + sinais ──
+    const [ctx, prevWeeksRes, careSignals] = await Promise.all([
       fetchMayaContext(user.id, {
         weekStart,
         includeAreaVisions: true,
         includeQuarterly: true,
         chatLimit: 8,
       }),
-      admin.from("weekly_plans").select(`*, weekly_tasks(*), weekly_reviews(*)`)
-        .eq("user_id", user.id).eq("week_start", prevWeekStart).maybeSingle(),
+      Promise.all(prevWeekStarts.map((ws) =>
+        admin.from("weekly_plans").select(`*, weekly_tasks(*), weekly_reviews(*)`)
+          .eq("user_id", user.id).eq("week_start", ws).maybeSingle()
+      )),
       computeCareSignals(user.id),
     ]);
 
     const context = (ctx.prefs?.context ?? {}) as Record<string, unknown>;
     const rawGoals = ctx.rawGoals;
 
-    // ── Build previous week summary (for week-over-week comparison) ──
-    let previousWeek: PrevWeekSummary | null = null;
-    const prevWeekRaw = prevWeekRes.data as Record<string, unknown> | null;
-    if (prevWeekRaw) {
-      const prevTasks = (prevWeekRaw.weekly_tasks as Record<string, unknown>[]) || [];
-      const prevReviews = (prevWeekRaw.weekly_reviews as Record<string, unknown>[]) || [];
-      const prevReview = prevReviews[0] ?? null;
-      const perAreaMap: Record<string, { total: number; done: number }> = {};
-      for (const t of prevTasks) {
-        const area = (t.area as string) || "outros";
-        if (!perAreaMap[area]) perAreaMap[area] = { total: 0, done: 0 };
-        perAreaMap[area].total += 1;
-        if (t.status === "concluida") perAreaMap[area].done += 1;
-      }
-      previousWeek = {
-        weekStart: prevWeekStart,
-        mainFocus: (prevWeekRaw.main_focus as string) || null,
-        totalTasks: prevTasks.length,
-        doneTasks: prevTasks.filter(t => t.status === "concluida").length,
-        perArea: Object.entries(perAreaMap).map(([area, v]) => ({ area, total: v.total, done: v.done })),
-        reviewScore: prevReview ? (prevReview.week_score as number) : null,
-      };
-    }
+    // ── Build previous weeks summaries (para comparação e detecção de padrões) ──
+    const previousWeeks: PrevWeekSummary[] = prevWeeksRes
+      .map((res, i) => ({ res, weekStart: prevWeekStarts[i] }))
+      .filter(({ res }) => res.data != null)
+      .map(({ res, weekStart }) => {
+        const raw = res.data as Record<string, unknown>;
+        const tasks = (raw.weekly_tasks as Record<string, unknown>[]) || [];
+        const reviews = (raw.weekly_reviews as Record<string, unknown>[]) || [];
+        const review = reviews[0] ?? null;
+        const perAreaMap: Record<string, { total: number; done: number }> = {};
+        for (const t of tasks) {
+          const area = (t.area as string) || "outros";
+          if (!perAreaMap[area]) perAreaMap[area] = { total: 0, done: 0 };
+          perAreaMap[area].total += 1;
+          if (t.status === "concluida") perAreaMap[area].done += 1;
+        }
+        return {
+          weekStart,
+          mainFocus: (raw.main_focus as string) || null,
+          totalTasks: tasks.length,
+          doneTasks: tasks.filter(t => t.status === "concluida").length,
+          perArea: Object.entries(perAreaMap).map(([area, v]) => ({ area, total: v.total, done: v.done })),
+          reviewScore: review ? (review.week_score as number) : null,
+        };
+      });
 
     // ── Build active quarterly cycle data ──
     let quarterlyData: ActiveQuarterlyCycle | null = null;
@@ -480,7 +487,7 @@ export async function POST(request: Request) {
     // ── Append planning-specific prompt ──
     const fullPrompt = focusArea
       ? systemPrompt + buildAreaFocusPrompt(focusArea)
-      : systemPrompt + buildPlanningPrompt(planState, quarterlyData, areaVisions, previousWeek, recentChatTopics, careSignals);
+      : systemPrompt + buildPlanningPrompt(planState, quarterlyData, areaVisions, previousWeeks, recentChatTopics, careSignals);
 
     // ── Call LLM ──
     const userMessage = focusArea
@@ -539,16 +546,10 @@ export async function POST(request: Request) {
       } else {
         parsed = {
           greeting: firstName ? `Olá, ${firstName}! Vamos planejar sua semana?` : "Vamos planejar sua semana?",
-          strategicFeedback: planState.emptyAreas.length > 0
-            ? `Notei que ${planState.emptyAreas.map(a => AREA_LABELS[a] || a).join(", ")} ${planState.emptyAreas.length === 1 ? "está" : "estão"} sem tarefas. Que tal pensarmos juntos no que colocar lá?`
-            : "Seu plano está tomando forma! Quer que eu revise algo específico?",
+          strategicFeedback: "Estou organizando uma estratégia para a sua semana — com foco, tarefas e o que você pode fazer de diferente agora.",
+          patterns: [],
           suggestedStones: [],
-          areaSuggestions: planState.emptyAreas.map(area => ({
-            area,
-            areaLabel: AREA_LABELS[area] || area,
-            message: `Esta área está vazia. Que tal adicionar pelo menos uma tarefa?`,
-            suggestedTasks: [],
-          })),
+          areaSuggestions: [],
         };
       }
     }
