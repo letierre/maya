@@ -127,18 +127,41 @@ function scheduleKeepCaretAboveKeyboard() {
   keepCaretRaf = requestAnimationFrame(keepCaretAboveKeyboard);
 }
 
+// Retorna o contêiner rolável mais próximo (a página rola dentro de <main>,
+// já que o body é overflow:hidden), com fallback para o elemento raiz.
+function getScrollParent(el: HTMLElement | null): Element {
+  let node: HTMLElement | null = el?.parentElement ?? null;
+  while (node) {
+    const oy = getComputedStyle(node).overflowY;
+    if ((oy === "auto" || oy === "scroll") && node.scrollHeight > node.clientHeight) return node;
+    node = node.parentElement;
+  }
+  return document.scrollingElement || document.documentElement;
+}
+
 // O iOS "puxa" a página ao focar um editor (o teclado abre e o navegador rola
-// sozinho para posicionar o cursor). Captura a posição no foco e a restaura,
-// para o corpo ficar parado ao tocar. Desiste de restaurar se o usuário já
-// começou a digitar (a rolagem passa a ser a do próprio texto).
-function handleContentFocus() {
+// sozinho para posicionar o cursor). Mantém o corpo parado ao tocar: captura a
+// posição do contêiner rolável (e do documento) e a restaura/prende durante a
+// animação do teclado. Solta quando o usuário começa a digitar (a rolagem passa
+// a ser a de manter o cursor visível).
+function handleContentFocus(e: React.FocusEvent<HTMLDivElement>) {
   userTyped = false;
-  const y = window.scrollY;
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (!userTyped) window.scrollTo(0, y);
-  }));
-  // Reforço durante a animação do teclado (~250ms) — cobre o scroll nativo tardio.
-  setTimeout(() => { if (!userTyped) window.scrollTo(0, y); }, 240);
+  const scroller = getScrollParent(e.currentTarget);
+  const yDoc = window.scrollY;
+  const yEl = scroller.scrollTop;
+  const pin = () => {
+    if (userTyped) return;
+    if (Math.abs(scroller.scrollTop - yEl) > 0.5) scroller.scrollTop = yEl;
+    if (Math.abs(window.scrollY - yDoc) > 0.5) window.scrollTo(0, yDoc);
+  };
+  pin();
+  scroller.addEventListener("scroll", pin, { passive: true });
+  window.addEventListener("scroll", pin, { passive: true });
+  window.setTimeout(() => {
+    pin();
+    scroller.removeEventListener("scroll", pin);
+    window.removeEventListener("scroll", pin);
+  }, 450);
 }
 
 export default function NovoDiarioPage() {
