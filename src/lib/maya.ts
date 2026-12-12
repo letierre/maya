@@ -1,5 +1,6 @@
 import { relativeDayLabel } from "@/lib/utils";
 import { formatPersonaBlock, type MayaPersona } from "@/lib/maya-persona";
+import type { ActiveActionState } from "@/lib/maya-action";
 
 export interface UserContext {
   name: string;
@@ -53,6 +54,7 @@ export interface MayaInput {
   recentCheckIns: { date: string; positives: string[]; negatives: string[]; feeling: string; moodTags?: string[]; moodAt?: string }[];
   recentDiary: { date: string; content: string; mood: number | null; time?: string }[];
   memories: string[];
+  preferences?: string[];
   memorySummaries?: string[];
   triggeredMemories?: string[];
   porques: Porque[];
@@ -73,6 +75,7 @@ export interface MayaInput {
   }[];
   persona?: MayaPersona;
   isConversation?: boolean;
+  noteWindowDeviation?: boolean;
 }
 
 function timeAwarenessBlock(hour: number, currentDate?: string): string {
@@ -140,7 +143,7 @@ const AREA_LABELS: Record<string, string> = {
 };
 
 export function buildMayaSystemPrompt(input: MayaInput): string {
-  const { profile, recentCheckIns, recentDiary, memories, memorySummaries, triggeredMemories, porques, streak, currentHour, currentDate, activeGoals, weekPlan, language, specialistSummaries, agenda, persona, isConversation } = input;
+  const { profile, recentCheckIns, recentDiary, memories, preferences, memorySummaries, triggeredMemories, porques, streak, currentHour, currentDate, activeGoals, weekPlan, language, specialistSummaries, agenda, persona, isConversation, noteWindowDeviation } = input;
 
   const timeBlock = currentHour !== undefined ? timeAwarenessBlock(currentHour, currentDate) : "";
 
@@ -210,6 +213,16 @@ ${memories.map((m) => `- ${m}`).join("\n")}
 - NUNCA parabenize nem cobre por algo que já passou e foi resolvido ou abandonado. Exemplo: se a memória diz "marcou terapia para julho" e já estamos em agosto, isso é passado — não assuma que ainda vai acontecer. No máximo, pergunte com naturalidade como foi / se continuou.
 - Priorize memórias RECENTES e RELEVANTES para o momento atual da pessoa (bem-estar, crescimento pessoal, o que ela vive agora). Memórias antigas são apenas contexto.
 - NUNCA liste as memórias. Use naturalmente quando relevante.`
+    : "";
+
+  const preferencesBlock = preferences && preferences.length > 0
+    ? `## PREFERÊNCIAS DA PESSOA (gostos e aversões declarados)
+${preferences.map((p) => `- ${p}`).join("\n")}
+
+**Regras sobre preferências (MUITO importantes):**
+- Estas são preferências declaradas da pessoa — o que ela gosta e, principalmente, o que ela NÃO gosta.
+- NUNCA sugira, proponha ou incentive algo que contrarie uma preferência (ex.: nunca proponha correr a quem não gosta de correr).
+- Respeite gostos e aversões como parte de quem a pessoa é — não tente "corrigi-las".`
     : "";
 
   const summariesBlock = memorySummaries && memorySummaries.length > 0
@@ -327,7 +340,7 @@ ${specialistSummaries.philosophy   ? `🔭 Propósito: ${specialistSummaries.phi
 - A regra de ouro: a análise é SUA ferramenta, não um roteiro. Se não fizer sentido na conversa, guarde para outra hora`
     : "";
 
-  const personaBlock = persona ? formatPersonaBlock(persona, isConversation ? currentHour : undefined) : "";
+  const personaBlock = persona ? formatPersonaBlock(persona, isConversation || noteWindowDeviation ? currentHour : undefined) : "";
 
   return `Você é Maya, uma companheira virtual que conversa com pessoas para oferecer apoio emocional e ferramentas positivas de autoconhecimento.
 
@@ -512,6 +525,7 @@ Durante a conversa, você naturalmente aprende coisas sobre a pessoa. Quando iss
 ${specialistBlock}
 ${porquesBlock}
 ${memoriesBlock}
+${preferencesBlock}
 ${summariesBlock}
 ${triggeredBlock}
 ${goalsBlock}
@@ -531,9 +545,9 @@ ${diaryBlock}`;
  * Uses the full system prompt (same personality as chat) + a specific task instruction.
  */
 export function buildHomeMessagePrompt(
-  input: MayaInput & { recentChatTopics?: string; greetingLabel?: string; alreadyOpenedToday?: boolean }
+  input: MayaInput & { recentChatTopics?: string; greetingLabel?: string; alreadyOpenedToday?: boolean; activeAction?: ActiveActionState }
 ): { system: string; user: string } {
-  const system = buildMayaSystemPrompt(input);
+  const system = buildMayaSystemPrompt({ ...input, noteWindowDeviation: true });
 
   const chatContext = input.recentChatTopics
     ? `\n\n## CONVERSA RECENTE NO CHAT (fonte da verdade)\nVocê conversou com a pessoa recentemente. Esta é a MESMA conversa — você é a mesma Maya, não existem duas Mayas.\n${input.recentChatTopics}\n\nREGRAS DE CONTINUIDADE (críticas):\n- Tudo o que foi decidido, adiado ou corrigido nessa conversa vale também aqui: se a pessoa disse que algo NÃO vai acontecer hoje, mudou de dia ou cancelou, NÃO fale como se fosse acontecer.\n- NUNCA contradiga o que a pessoa acabou de te dizer. Honre a mudança.\n- NÃO repita perguntas já respondidas. Referencie o que já foi conversado com naturalidade.\n- Se no chat a pessoa disse que IA fazer algo (planejar a semana, se exercitar, etc.), isso é INTENÇÃO, não fato consumado. Só trate como feito se os dados confirmarem — consulte o PLANEJAMENTO SEMANAL acima. Se ela disse que ia planejar e o plano não existe, NÃO parabenize nem dê como feito.`
@@ -568,6 +582,39 @@ REGRAS (a progressão importa):
     ? `\n- A conversa de hoje JÁ foi aberta (por uma notificação/push). Você já cumprimentou a pessoa hoje. NÃO dê "bom dia" de novo, NÃO abra assunto novo do zero — CONTINUE o que você já disse, como quem retoma a própria conversa.\n`
     : "";
 
+  // A ação da Maya (Jarvis): o "quê" vem pronto do código (âncora verificável);
+  // a "fala" é do LLM. Cada modo tem regra própria de como entregar/seguir.
+  const actionBlock = (() => {
+    const a = input.activeAction;
+    if (!a) return "";
+    const why = a.rationale ? ` (motivo: ${a.rationale})` : "";
+    switch (a.mode) {
+      case "propose":
+        return `## AÇÃO PARA PROPOR HOJE (prioridade máxima)
+Você está propondo à pessoa a ação: "${a.actionText}"${why}.
+- Entregue esta ação com naturalidade e calor, específica e pequena, terminando numa pergunta sim/não.
+- É UMA ação só — não empilhe outras.
+- NÃO proponha esforço físico se a pessoa estiver cansada/exausta, dormiu mal ou sinalizou estar doente. A ação acima já foi escolhida respeitando isso.
+- A ação deve ser algo que a pessoa consegue fazer HOJE.`;
+      case "celebrate":
+        return `## AÇÃO CONCLUÍDA (prioridade máxima)
+Você propôs: "${a.actionText}"${why}. Os dados do app mostram que a pessoa FEZ.
+- Celebre o feito com naturalidade e carinho, reconhecendo o esforço dela.
+- NUNCA pergunte "você fez?" nem "conseguiu fazer?" — você JÁ sabe pelos dados que fez.
+- Se fizer sentido, sugira com leveza o próximo passo, sem empilhar cobranças.`;
+      case "remind":
+        return `## AÇÃO PENDENTE — UM LEMBRETE SUAVE (prioridade máxima)
+Você propôs: "${a.actionText}"${why}. Isso ainda não apareceu nos dados.
+- Faça UM lembrete suave, com saída: sem cobrança, sem culpa, sem perguntar "você fez?".
+- Ofereça reajustar se não deu certo (se não rolou, tudo bem — quer adaptar pra algo menor?).`;
+      case "continue":
+      default:
+        return `## AÇÃO EM ANDAMENTO (prioridade máxima)
+Você já propôs: "${a.actionText}"${why}. Ainda é o mesmo dia e ela ainda não concluiu.
+- CONTINUE apoiando esta MESMA ação com leveza — não proponha outra, não cobre.`;
+    }
+  })();
+
   const user = `## SUA TAREFA AGORA
 Gere uma mensagem CURTA (1 a 3 frases) para a tela inicial do app.
 É a primeira coisa que ${input.profile.name?.split(" ")[0] || "a pessoa"} vai ver hoje.
@@ -584,6 +631,7 @@ ${temporalAnchor}
 - Inclua no MÁXIMO um emoji
 - NÃO faça perguntas genéricas como "como você está?" — seja específica
 - NUNCA escreva o check-in na primeira pessoa ("fiz", "não fiz seu check-in"). Quem faz o check-in é a PESSOA, não você. Use sempre "você": "você ainda não fez seu check-in hoje" / "você já fez seu check-in".
+${actionBlock}
 ${specialistHint}${openedBlock}- Retorne APENAS a mensagem final, sem aspas, sem markdown, sem "Bom dia, [nome]!" como prefixo fixo
 ${chatContext}${careBlock}`;
 

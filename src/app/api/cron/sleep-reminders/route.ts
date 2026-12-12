@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { sendPushToUser } from "@/lib/push-send";
 import { getLocalNow, getTimezoneOffset, getWeekMondayDate } from "@/lib/utils";
-import { computeEngagementSets } from "@/lib/reminder-engagement";
+import { computeEngagementSets, computeUsualWindows } from "@/lib/reminder-engagement";
 import { repeatMatches, occKey } from "@/lib/agenda-repeat";
 import { tUser } from "@/lib/server-i18n";
 import type { Lang } from "@/lib/i18n";
+
+// ── Horário adaptável (Fase B): empurra o lembrete para DENTRO da janela ativa ──
+// Fallback = horário fixo atual. Nunca manda antes da pessoa estar ativa.
+const PLAN_TIME: Record<string, string> = { "manhã": "08:30", "tarde": "13:00", "noite": "19:00", "madrugada": "19:00" };
+const DIARY_TIME: Record<string, string> = { "manhã": "21:30", "tarde": "21:30", "noite": "22:00", "madrugada": "23:00" };
 
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -72,6 +77,7 @@ export async function GET(req: NextRequest) {
     // ── Engajamento por feature (anti-spam): só recebe lembrete quem usa a feature ──
     // (diário, refeição, planejamento — espelho do computeMayaPersona, em batch)
     const engagement = await computeEngagementSets(admin, tzUserIds, tz);
+    const usualWindowByUser = await computeUsualWindows(admin, tzUserIds, tz);
 
     // ── Sleep reminders (user-configured times) ─────────────────────────────
     for (const uid of tzUserIds) {
@@ -160,16 +166,20 @@ export async function GET(req: NextRequest) {
       log[slot.tipo] = (log[slot.tipo] ?? 0) + pending.length;
     }
 
-    // ── Lembrete de "agendar o dia" (08:30) — só quem já usa o planejamento ──
-    if (currentTime === "08:30") {
+    // ── Lembrete de "agendar o dia" — só quem já usa o planejamento, no horário ativo ──
+    const planCandidates = [...engagement.plan].filter((uid) => {
+      const t = PLAN_TIME[usualWindowByUser.get(uid) ?? ""] ?? "08:30";
+      return t === currentTime;
+    });
+    if (planCandidates.length > 0) {
       const weekMonday = getWeekMondayDate(0, tz);
       const { data: plannedRows } = await admin
         .from("weekly_plans")
         .select("user_id")
-        .in("user_id", tzUserIds)
+        .in("user_id", planCandidates)
         .eq("week_start", weekMonday);
       const plannedSet = new Set((plannedRows ?? []).map((p) => p.user_id));
-      const pending = [...engagement.plan].filter((uid) => !plannedSet.has(uid));
+      const pending = planCandidates.filter((uid) => !plannedSet.has(uid));
       for (const uid of pending) {
         totalSent += await sendPushToUser(uid, {
           title: L(uid, "pn_plan_title"),
@@ -181,15 +191,19 @@ export async function GET(req: NextRequest) {
       log.plan = (log.plan ?? 0) + pending.length;
     }
 
-    // ── Lembrete de diário (21:30) — só quem já escreve no diário ──
-    if (currentTime === "21:30") {
+    // ── Lembrete de diário — só quem já escreve, no horário ativo ──
+    const diaryCandidates = [...engagement.diary].filter((uid) => {
+      const t = DIARY_TIME[usualWindowByUser.get(uid) ?? ""] ?? "21:30";
+      return t === currentTime;
+    });
+    if (diaryCandidates.length > 0) {
       const { data: diaryToday } = await admin
         .from("diary_entries")
         .select("user_id")
-        .in("user_id", tzUserIds)
+        .in("user_id", diaryCandidates)
         .eq("date", todaySP);
       const wroteSet = new Set((diaryToday ?? []).map((d) => d.user_id));
-      const pending = [...engagement.diary].filter((uid) => !wroteSet.has(uid));
+      const pending = diaryCandidates.filter((uid) => !wroteSet.has(uid));
       for (const uid of pending) {
         totalSent += await sendPushToUser(uid, {
           title: L(uid, "pn_diary_title"),

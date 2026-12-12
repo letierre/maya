@@ -3,7 +3,8 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { hasActiveSubscription, subscriptionRequired } from "@/lib/subscription-guard";
 import { buildHomeMessagePrompt } from "@/lib/maya";
 import { fetchMayaContext, toMayaInput, buildRecentChatTopics } from "@/lib/maya-context";
-import { computeCareSignals } from "@/lib/care-signals";
+import { computeSignals } from "@/lib/signals";
+import { reconcileActiveAction, pickActionAnchor, proposeAction, type ActiveActionState } from "@/lib/maya-action";
 import { callLLM } from "@/lib/llm";
 import { getLocalDate, getUserTimezone, getCurrentHour } from "@/lib/utils";
 import { NEGATIVE_MOODS, MAYA_MODEL } from "@/lib/maya-constants";
@@ -119,7 +120,13 @@ export async function GET(req: NextRequest) {
       | { message: string; state: string; date: string; generatedAt?: string }
       | undefined;
 
-    if (cached?.date === today && cached.message) {
+    // Ação da Maya (Jarvis): reconcilia a ação ativa. Se ela acabou de mudar
+    // (fez / lembrou / soltou), força regeneração para a fala refletir isso.
+    const reconciled = await reconcileActiveAction(admin, user.id, userTz);
+    const actionChanged = reconciled.changed;
+    const currentActionState = reconciled.state;
+
+    if (cached?.date === today && cached.message && !actionChanged) {
       // Continuidade inteligente: a mesma Maya do chat é a da home, mas a fala
       // NÃO deve trocar a cada mensagem trocada. Só regenera se a conversa mais
       // recente (desde que esta fala foi gerada) realmente a contradiz/desatualiza.
@@ -155,7 +162,7 @@ export async function GET(req: NextRequest) {
     const key = user.id;
     let pending = inFlight.get(key);
     if (!pending) {
-      pending = regenerateHomeMessage({ admin, userId: user.id, userTz, today, currentHour, firstName, context });
+      pending = regenerateHomeMessage({ admin, userId: user.id, userTz, today, currentHour, firstName, context, currentActionState });
       inFlight.set(key, pending);
       pending.finally(() => {
         if (inFlight.get(key) === pending) inFlight.delete(key);
@@ -212,15 +219,22 @@ async function regenerateHomeMessage(opts: {
   currentHour: number;
   firstName: string;
   context: Record<string, unknown>;
+  currentActionState: ActiveActionState | null;
 }): Promise<{ message: string; state: string }> {
-  const { admin, userId, userTz, today, currentHour, firstName, context } = opts;
+  const { admin, userId, userTz, today, currentHour, firstName, context, currentActionState } = opts;
   const greeting = currentHour < 12 ? "Bom dia" : currentHour < 18 ? "Boa tarde" : "Boa noite";
 
-  // ── Fetch shared context + care signals ──
-  const [ctx, careSignals] = await Promise.all([
+  // ── Fetch shared context + sinais (motor único) ──
+  const [ctx, signalResult] = await Promise.all([
     fetchMayaContext(userId, { checkInLimit: 7, diaryLimit: 10, sleepLimit: 1, chatLimit: 30, tz: userTz }),
-    computeCareSignals(userId),
+    computeSignals(userId, {
+      firstName,
+      gender: (context.gender as string) || "nao_dizer",
+      language: (context.language as string) || "pt",
+    }),
   ]);
+  const allSignals = signalResult.signals ?? [];
+  const careSignals = allSignals.filter((s) => s.feed.includes("care")).sort((a, b) => b.weight - a.weight);
 
   const gender = (context.gender as string) || "nao_dizer";
   const checks = ctx.checkIns as any[];
@@ -242,13 +256,30 @@ async function regenerateHomeMessage(opts: {
       c.mood_tags?.length > 0 && NEGATIVE_MOODS.has(c.mood_tags[0])
     ).length >= 2);
 
-  const anyPersistentConcern = (careSignals ?? []).some(
+  const anyPersistentConcern = careSignals.some(
     (s) => s.recurrence && (s.recurrence.stage === "persistente" || s.recurrence.stage === "cronico"),
   );
   const state = detectState({ hasTodayCheckIn, todayMood, lastSleepQuality, anyNegativePattern, anyPersistentConcern });
 
   // ── Recent chat topics (for continuity) ──
   const recentChatTopics = buildRecentChatTopics(ctx.chatMessages, today, userTz) || undefined;
+
+  const persona = await getMayaPersona(admin, userId, { tz: userTz });
+
+  // ── Ação da Maya (Jarvis): a ativa já veio reconciliada do GET; se não há, propõe ──
+  let activeAction: ActiveActionState | null = currentActionState ?? null;
+  if (!activeAction) {
+    const anchor = pickActionAnchor(allSignals, {
+      hasTodayCheckIn,
+      recentMoodNegative: persona?.recentMoodNegative === true,
+    });
+    if (anchor) {
+      const inserted = await proposeAction(admin, userId, anchor, today);
+      if (inserted) {
+        activeAction = { actionText: anchor.actionText, rationale: anchor.rationale, anchorKind: anchor.anchorKind, mode: "propose" };
+      }
+    }
+  }
 
   // ── Build MayaInput (fonte única: mesma persona/contexto do chat) ──
   const mayaInput = {
@@ -265,7 +296,7 @@ async function regenerateHomeMessage(opts: {
     // Se o push proativo já abriu a conversa hoje, a home CONTINUA em vez de
     // cumprimentar de novo (evita a abertura "duplicada" da Maya).
     alreadyOpenedToday: (context.maya_proactive as { lastSentDate?: string } | undefined)?.lastSentDate === today,
-    careSignals: (careSignals ?? []).slice(0, 3).map((s) => ({
+    careSignals: careSignals.slice(0, 3).map((s) => ({
       title: s.title,
       description: s.description,
       emoji: s.emoji,
@@ -273,9 +304,9 @@ async function regenerateHomeMessage(opts: {
         ? { stage: s.recurrence.stage, consecutiveDays: s.recurrence.consecutiveDays }
         : undefined,
     })),
+    persona,
+    activeAction: activeAction ?? undefined,
   };
-
-  mayaInput.persona = await getMayaPersona(admin, userId, { tz: userTz });
 
   // ── Generate message via LLM ──
   const { system, user: userPrompt } = buildHomeMessagePrompt(mayaInput);

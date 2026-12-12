@@ -39,6 +39,8 @@ export interface MayaContext {
   checkIns: Record<string, unknown>[];
   diaryEntries: Record<string, unknown>[];
   memories: string[];
+  /** Preferências declaradas (kind='preference') — separadas para o gate de assertividade. */
+  preferences: string[];
   memorySummaries: string[];
   rawGoals: Record<string, unknown>[];
   weekPlanRaw: Record<string, unknown> | null;
@@ -146,7 +148,7 @@ export async function fetchMayaContext(
   add("prefs", admin.from("user_preferences").select("context").eq("user_id", userId).single());
   add("checkIns", admin.from("check_ins").select("*").eq("user_id", userId).order("date", { ascending: false }).limit(opts.checkInLimit ?? 7));
   add("diaryEntries", admin.from("diary_entries").select("*").eq("user_id", userId).order("date", { ascending: false }).limit(opts.diaryLimit ?? 10));
-  add("memories", admin.from("user_memories").select("fact, created_at, event_date, temporal_hint").eq("user_id", userId).eq("archived", false).order("created_at", { ascending: false }).limit(60));
+  add("memories", admin.from("user_memories").select("fact, kind, created_at, event_date, temporal_hint").eq("user_id", userId).eq("archived", false).order("created_at", { ascending: false }).limit(60));
   add("memorySummaries", admin.from("memory_summaries").select("summary, period_start, period_end, granularity").eq("user_id", userId).eq("stale", false).order("period_end", { ascending: false }).limit(10));
   add("rawGoals", admin.from("goals")
     .select("*, goal_stages(*, goal_actions(*))")
@@ -202,6 +204,7 @@ export async function fetchMayaContext(
     checkIns: [],
     diaryEntries: [],
     memories: [],
+    preferences: [],
     memorySummaries: [],
     rawGoals: [],
     weekPlanRaw: null,
@@ -221,7 +224,12 @@ export async function fetchMayaContext(
       case "prefs": ctx.prefs = res?.data ?? null; break;
       case "checkIns": ctx.checkIns = res?.data ?? []; break;
       case "diaryEntries": ctx.diaryEntries = res?.data ?? []; break;
-      case "memories": ctx.memories = (res?.data ?? []).map((m: any) => formatMemory(m, today, opts.tz)); break;
+      case "memories": {
+        const rows = (res?.data ?? []) as any[];
+        ctx.memories = rows.filter((m) => m.kind !== "preference").map((m) => formatMemory(m, today, opts.tz));
+        ctx.preferences = rows.filter((m) => m.kind === "preference").map((m) => (m.fact as string) || "").filter(Boolean);
+        break;
+      }
       case "memorySummaries": ctx.memorySummaries = (res?.data ?? []).map((s: any) => formatSummary(s, today)); break;
       case "rawGoals": ctx.rawGoals = res?.data ?? []; break;
       case "weekPlanRaw": ctx.weekPlanRaw = res?.data ?? null; break;
@@ -453,6 +461,7 @@ export function toMayaInput(ctx: MayaContext, p: MayaInputProfile): MayaInput {
       time: (d.created_at as string) ? getLocalTimeFromISO(d.created_at as string, p.tz) : "",
     })),
     memories: ctx.memories,
+    preferences: ctx.preferences,
     memorySummaries: ctx.memorySummaries,
     porques: ((context.porques as Array<Record<string, unknown>>) || []).map((q) => ({
       id: (q.id as string) || "",

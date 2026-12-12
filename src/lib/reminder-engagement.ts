@@ -1,5 +1,6 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { getLocalDateDaysAgo } from "@/lib/utils";
+import { getLocalDateDaysAgo, getLocalTimeFromISO } from "@/lib/utils";
+import { hourToWindow } from "@/lib/maya-persona";
 
 /**
  * Engajamento EM LOTE para os recordatórios adaptáveis (Fase A da Maya Adaptativa).
@@ -46,4 +47,49 @@ export async function computeEngagementSets(
     meal: toSet(mealRes.data),
     plan: toSet(planRes.data),
   };
+}
+
+export type UsualWindow = "manhã" | "tarde" | "noite" | "madrugada";
+
+/**
+ * Janela de horário habitual POR USUÁRIO, em batch — espelho da lógica de hora
+ * modal de `computeMayaPersona` (app_events dos últimos 14 dias), para o cron de
+ * recordatórios ajustar o horário de envio sem disparar N consultas individuais.
+ */
+export async function computeUsualWindows(
+  admin: ReturnType<typeof getSupabaseAdmin>,
+  userIds: string[],
+  tz: string,
+): Promise<Map<string, UsualWindow>> {
+  const result = new Map<string, UsualWindow>();
+  if (userIds.length === 0) return result;
+
+  const since14 = new Date(Date.now() - WINDOW_DAYS * 86400000).toISOString();
+  const { data: events } = await admin
+    .from("app_events")
+    .select("user_id, created_at")
+    .in("user_id", userIds)
+    .gte("created_at", since14);
+
+  const hoursByUser = new Map<string, Map<number, number>>();
+  for (const e of (events ?? []) as any[]) {
+    if (!e.user_id || !e.created_at) continue;
+    const h = parseInt(getLocalTimeFromISO(e.created_at, tz).slice(0, 2), 10);
+    if (Number.isNaN(h)) continue;
+    let byHour = hoursByUser.get(e.user_id);
+    if (!byHour) {
+      byHour = new Map();
+      hoursByUser.set(e.user_id, byHour);
+    }
+    byHour.set(h, (byHour.get(h) ?? 0) + 1);
+  }
+
+  for (const [uid, byHour] of hoursByUser) {
+    let bestHour = -1;
+    let bestCount = 0;
+    for (const [h, c] of byHour) if (c > bestCount) { bestCount = c; bestHour = h; }
+    if (bestHour >= 0) result.set(uid, hourToWindow(bestHour) as UsualWindow);
+  }
+
+  return result;
 }
