@@ -119,6 +119,23 @@ export async function GET(req: NextRequest) {
   const prevByCategory: Record<string, number> = {};
   for (const [cat, total] of prevByCat) prevByCategory[cat] = Math.round(total * 100) / 100;
 
+  // Sobra que veio de antes do período (saldo acumulado até `from`): entra no
+  // "saldo acumulado" exibido no Relatórios, para o usuário não parecer que só
+  // gastou quando a sobra anterior bancou as despesas do período.
+  const { data: priorData, error: priorError } = await supabase
+    .from("financial_transactions")
+    .select("type, amount")
+    .eq("user_id", user.id)
+    .lt("date", from);
+
+  if (priorError) return NextResponse.json({ error: priorError.message }, { status: 500 });
+
+  let sobraAnterior = 0;
+  for (const t of (priorData ?? [])) {
+    const amount = Number(t.amount) || 0;
+    sobraAnterior += t.type === "receita" ? amount : -amount;
+  }
+
   return NextResponse.json({
     from,
     to,
@@ -132,6 +149,7 @@ export async function GET(req: NextRequest) {
     prevReceitas: Math.round(prevReceitas * 100) / 100,
     prevDespesas: Math.round(prevDespesas * 100) / 100,
     prevSaldo: Math.round((prevReceitas - prevDespesas) * 100) / 100,
+    sobraAnterior: Math.round(sobraAnterior * 100) / 100,
     categories,
     prevByCategory,
   });

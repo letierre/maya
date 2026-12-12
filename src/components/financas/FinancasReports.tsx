@@ -62,6 +62,7 @@ interface ReportData {
   monthsSpan: number; monthKeys: string[];
   receitas: number; despesas: number; saldo: number;
   prevReceitas: number; prevDespesas: number; prevSaldo: number;
+  sobraAnterior: number;
   categories: ReportCategory[];
   prevByCategory: Record<string, number>;
 }
@@ -148,6 +149,8 @@ export function FinancasReports({ currency, userCategories, customCat, lang }: {
   const despesas = data?.despesas ?? 0;
   const receitas = data?.receitas ?? 0;
   const saldo = data?.saldo ?? 0;
+  const sobraAnterior = data?.sobraAnterior ?? 0;
+  const saldoAcumulado = saldo + sobraAnterior;
   const media = data ? data.despesas / Math.max(data.monthsSpan, 1) : 0;
 
   const cats = (data?.categories ?? []).map((c) => {
@@ -208,7 +211,12 @@ export function FinancasReports({ currency, userCategories, customCat, lang }: {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <Kpi label={tFn(lang, "fin_despesas")} value={fmt(despesas, currency)} color={RED} />
             <Kpi label={tFn(lang, "fin_receitas")} value={fmt(receitas, currency)} color={GREEN} />
-            <Kpi label={tFn(lang, "fin_report_sobra")} value={fmt(saldo, currency)} color={saldo >= 0 ? GREEN : RED} />
+            <Kpi
+              label={tFn(lang, "fin_report_sobra")}
+              value={fmt(saldoAcumulado, currency)}
+              color={saldoAcumulado >= 0 ? GREEN : RED}
+              hint={sobraAnterior !== 0 ? `${tFn(lang, "fin_sobra_anterior")} ${sobraAnterior >= 0 ? "+" : ""}${fmt(sobraAnterior, currency)}` : undefined}
+            />
             <Kpi label={tFn(lang, "fin_report_media_mes")} value={fmt(media, currency)} color={ACCENT} />
           </div>
 
@@ -297,11 +305,12 @@ export function FinancasReports({ currency, userCategories, customCat, lang }: {
   );
 }
 
-function Kpi({ label, value, color }: { label: string; value: string; color: string }) {
+function Kpi({ label, value, color, hint }: { label: string; value: string; color: string; hint?: string }) {
   return (
     <div style={{ background: CARD, borderRadius: 14, border: `1px solid ${BORDER}`, padding: 12 }}>
       <div style={{ fontSize: 11, color: "#9e96b5", marginBottom: 4 }}>{label}</div>
       <div style={{ fontSize: 15, fontWeight: 800, color }}>{value}</div>
+      {hint && <div style={{ fontSize: 10, color: "#9e96b5", marginTop: 3 }}>{hint}</div>}
     </div>
   );
 }
