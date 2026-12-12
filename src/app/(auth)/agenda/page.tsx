@@ -2153,25 +2153,37 @@ function ListView({ allWeekTasks, compromissos, selectedDate, setAllWeekTasks, r
   };
 
   const todayComp = compromissos.filter(c => c.item_type === "compromisso" && c.show_in_hub !== false);
-  const todayAgendaTarefas = compromissos.filter(c => c.item_type === "tarefa" && c.show_in_hub !== false);
 
   const activeGoals = goals.slice(0, 5);
   // Segunda-feira (YYYY-MM-DD) da semana selecionada — o hub Lista mostra a
-  // semana inteira, então todo o filtro é relativo a ela (não ao dia de hoje).
+  // semana inteira, então os filtros são relativos a ela; "vencida" usa a data
+  // real de hoje (todayStr).
   const selectedWeekMonday = weekStartOf(selectedDate);
-  // Tarefas com dia definido da semana selecionada (todas, ordenadas por dia).
+  // Tarefas avulsas da agenda na semana selecionada, ainda não vencidas
+  // (hoje/futuro) ou já concluídas — as vencidas vão para "Atrasadas".
+  const todayAgendaTarefas = compromissos.filter(c =>
+    c.item_type === "tarefa" && c.show_in_hub !== false && (c.date >= todayStr || c.status === "concluida")
+  );
+  // Tarefas do planejamento com dia definido da semana selecionada, ainda por
+  // fazer (hoje/futuro) ou já concluídas — as vencidas vão para "Atrasadas".
   const dayPlanTasks = allWeekTasks
-    .filter((t: any) => t._weekStart === selectedWeekMonday && t.day_of_week != null && t.status !== "pulada")
+    .filter((t: any) => t._weekStart === selectedWeekMonday && t.day_of_week != null && t.status !== "pulada" && (taskDate(t) >= todayStr || t.status === "concluida"))
     .sort((a: any, b: any) => a.day_of_week - b.day_of_week);
   // Tarefas sem dia específico ("Em aberto") — pertencem à semana selecionada.
   const openWeekTasks = allWeekTasks.filter((t: any) =>
     t.day_of_week == null && t.status !== "pulada" && t._weekStart === selectedWeekMonday
   );
-  // Atrasadas: tarefas de semanas ANTERIORES à selecionada, não concluídas/puladas.
-  const overdueTasks = allWeekTasks.filter((t: any) => {
+  // Atrasadas: tarefa vencida (data já passou) ainda não concluída/pulada —
+  // do planejamento (qualquer semana) e avulsas da agenda (semana selecionada).
+  const overdueWeekTasks = allWeekTasks.filter((t: any) => {
     if (t.status === "concluida" || t.status === "pulada") return false;
-    return !!t._weekStart && t._weekStart < selectedWeekMonday;
+    if (!t._weekStart) return false;
+    if (t.day_of_week == null) return t._weekStart < selectedWeekMonday;
+    return taskDate(t) < todayStr;
   });
+  const overdueAgendaTarefas = compromissos.filter(c =>
+    c.item_type === "tarefa" && c.show_in_hub !== false && c.status !== "concluida" && c.date < todayStr
+  );
   // Tarefas puladas (descartadas sem apagar) — ficam fora das listas ativas
   const puladaTasks = allWeekTasks.filter((t: any) => t.status === "pulada");
 
@@ -2476,43 +2488,60 @@ function ListView({ allWeekTasks, compromissos, selectedDate, setAllWeekTasks, r
 
   return (
     <div>
-      {/* Atrasadas (overdue weekly plan tasks) */}
+      {/* Atrasadas: tarefas vencidas (avulsas da agenda + planejamento) */}
       {showSection("atrasadas") && (
       <div style={sectionCardStyle}>
         <h3 style={{ margin: "0 0 8px", fontSize: 12, fontWeight: 700, color: "#FF9F43", textTransform: "uppercase", letterSpacing: ".06em" }}>⚠️ {tr("ag_atrasadas")}</h3>
-        {overdueTasks.length > 0 ? overdueTasks.map((t: any) => {
-            const area = AREA_CONFIG_PT[t.area] || { emoji: "⚪" };
-            let dateLabel = "";
-            if (t._weekStart && t.day_of_week != null && t.day_of_week >= 0) {
-              const mon = new Date(t._weekStart + "T12:00:00");
-              mon.setDate(mon.getDate() + t.day_of_week);
-              dateLabel = `${String(mon.getDate()).padStart(2, "0")}/${String(mon.getMonth() + 1).padStart(2, "0")}`;
-            } else if (t._weekStart && t.day_of_week == null) {
-              // "Em aberto" de semana passada: indica a semana de origem.
-              const [, m, d] = t._weekStart.split("-");
-              dateLabel = `${tr("ag_sem")} ${d}/${m}`;
-            }
-            return (
-              <div key={t.id} style={{
+        {(overdueAgendaTarefas.length > 0 || overdueWeekTasks.length > 0) ? (
+          <>
+            {overdueAgendaTarefas.map((t: any) => (
+              <div key={`ag-${t.id}`} style={{
                 display: "flex", alignItems: "center", gap: 6, padding: "8px 6px",
                 borderTop: "1px solid rgba(167,139,250,0.05)", borderRadius: 8,
-                animation: movingId === t.id ? "agendaMovePulse 0.45s ease" : "none",
               }}>
                 <span style={{ width: 18, height: 18, borderRadius: "50%", flexShrink: 0, border: "1.5px solid rgba(255,159,67,0.4)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
-                  onClick={(e) => { e.stopPropagation(); toggleTaskDone(t, { x: e.clientX, y: e.clientY }); }}
+                  onClick={(e) => { e.stopPropagation(); toggleAgendaTask(t, { x: e.clientX, y: e.clientY }); }}
                 />
+                {t.emoji && <span style={{ fontSize: 12, flexShrink: 0 }}>{t.emoji}</span>}
                 <span style={{ flex: 1, fontSize: 11, color: "#FF9F43", cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} onClick={() => openEditor(t)}>{t.title}</span>
-                <span style={{ fontSize: 8, color: "#9e96b5", flexShrink: 0 }}>{dateLabel}</span>
-                <button type="button"
-                  onClick={(e) => { e.stopPropagation(); moveToToday(t, dateLabel); }}
-                  disabled={movingId === t.id}
-                  title={tr("ag_mover_semana")}
-                  style={{ padding: "2px 6px", borderRadius: 6, border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)", color: "#A78BFA", fontSize: 8, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", flexShrink: 0, whiteSpace: "nowrap", opacity: movingId === t.id ? 0.5 : 1 }}>
-                  {movingId === t.id ? "…" : `${tr("ag_hoje")} →`}
-                </button>
+                <span style={{ fontSize: 8, color: "#9e96b5", flexShrink: 0 }}>{shortDate(t.date)}</span>
               </div>
-            );
-        }) : (
+            ))}
+            {overdueWeekTasks.map((t: any) => {
+              const area = AREA_CONFIG_PT[t.area] || { emoji: "⚪" };
+              let dateLabel = "";
+              if (t._weekStart && t.day_of_week != null && t.day_of_week >= 0) {
+                const mon = new Date(t._weekStart + "T12:00:00");
+                mon.setDate(mon.getDate() + t.day_of_week);
+                dateLabel = `${String(mon.getDate()).padStart(2, "0")}/${String(mon.getMonth() + 1).padStart(2, "0")}`;
+              } else if (t._weekStart && t.day_of_week == null) {
+                // "Em aberto" de semana passada: indica a semana de origem.
+                const [, m, d] = t._weekStart.split("-");
+                dateLabel = `${tr("ag_sem")} ${d}/${m}`;
+              }
+              return (
+                <div key={t.id} style={{
+                  display: "flex", alignItems: "center", gap: 6, padding: "8px 6px",
+                  borderTop: "1px solid rgba(167,139,250,0.05)", borderRadius: 8,
+                  animation: movingId === t.id ? "agendaMovePulse 0.45s ease" : "none",
+                }}>
+                  <span style={{ width: 18, height: 18, borderRadius: "50%", flexShrink: 0, border: "1.5px solid rgba(255,159,67,0.4)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+                    onClick={(e) => { e.stopPropagation(); toggleTaskDone(t, { x: e.clientX, y: e.clientY }); }}
+                  />
+                  <span style={{ flex: 1, fontSize: 11, color: "#FF9F43", cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} onClick={() => openEditor(t)}>{t.title}</span>
+                  <span style={{ fontSize: 8, color: "#9e96b5", flexShrink: 0 }}>{dateLabel}</span>
+                  <button type="button"
+                    onClick={(e) => { e.stopPropagation(); moveToToday(t, dateLabel); }}
+                    disabled={movingId === t.id}
+                    title={tr("ag_mover_semana")}
+                    style={{ padding: "2px 6px", borderRadius: 6, border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)", color: "#A78BFA", fontSize: 8, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", flexShrink: 0, whiteSpace: "nowrap", opacity: movingId === t.id ? 0.5 : 1 }}>
+                    {movingId === t.id ? "…" : `${tr("ag_hoje")} →`}
+                  </button>
+                </div>
+              );
+            })}
+          </>
+        ) : (
           <p style={{ margin: "4px 0 0", fontSize: 12, color: "#6a657a" }}>{tr("ag_vazio_atrasadas")}</p>
         )}
       </div>
