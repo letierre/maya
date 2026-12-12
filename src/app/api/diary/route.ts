@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getLocalDate } from "@/lib/utils";
+import { sanitizeHtml } from "@/lib/sanitize-html";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(req: NextRequest) {
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest) {
       user_id: user.id,
       date: body.date || today,
       title: body.title ?? "",
-      content: body.content ?? "",
+      content: sanitizeHtml(body.content ?? ""),
       mood: body.mood ?? null,
       photos: body.photos ?? [],
     };

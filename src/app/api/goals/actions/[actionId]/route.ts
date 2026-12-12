@@ -14,6 +14,20 @@ export async function PATCH(
   const body = await req.json();
   const admin = getSupabaseAdmin();
 
+  // Verifica que a ação pertence a uma meta do usuário (ação → etapa → meta),
+  // antes de permitir a atualização (espelho da checagem do DELETE abaixo).
+  const { data: owned } = await admin
+    .from("goal_actions").select("stage_id").eq("id", actionId).single();
+  if (!owned) return NextResponse.json({ error: "Ação não encontrada" }, { status: 404 });
+
+  const { data: stage } = await admin
+    .from("goal_stages").select("goal_id").eq("id", owned.stage_id).single();
+  if (!stage) return NextResponse.json({ error: "Etapa não encontrada" }, { status: 404 });
+
+  const { data: goal } = await admin
+    .from("goals").select("id").eq("id", stage.goal_id).eq("user_id", user.id).single();
+  if (!goal) return NextResponse.json({ error: "Não autorizado" }, { status: 404 });
+
   const { data: action, error } = await admin
     .from("goal_actions")
     .update({ ...body, updated_at: new Date().toISOString() })

@@ -9,12 +9,22 @@ const INCOME_IDS = ["salario", "freelance", "investimentos", "presente", "outros
 
 type CatGuide = { id: string; label: string; subcats?: string[] }[];
 
+// Sanitiza tokens vindos do cliente antes de interpolar no system prompt:
+// remove quebras de linha (vetor de injeção de instruções) e limita o tamanho.
+function sanitizeToken(s: unknown, max = 40): string {
+  return String(s ?? "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/[\x00-\x1f\x7f]/g, "")
+    .trim()
+    .slice(0, max);
+}
+
 // Monta a lista de categorias/subcategorias do usuário para instruir a IA a
 // escolher apenas opções existentes (nunca inventar subcategoria nova).
 function buildCatGuide(cats?: CatGuide): string {
   if (!cats?.length) return "";
   return cats
-    .map((c) => `- ${c.id}${c.label ? ` (${c.label})` : ""}${c.subcats?.length ? ` → subcategorias: ${c.subcats.join(", ")}` : " (sem subcategorias)"}`)
+    .map((c) => `- ${sanitizeToken(c.id)}${c.label ? ` (${sanitizeToken(c.label)})` : ""}${c.subcats?.length ? ` → subcategorias: ${c.subcats.map((s) => sanitizeToken(s)).join(", ")}` : " (sem subcategorias)"}`)
     .join("\n");
 }
 

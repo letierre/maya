@@ -130,6 +130,23 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Página /admin: só admins. Os dados já são protegidos por rota (requireAdmin);
+  // isto apenas impede que um não-admin renderize a interface de admin.
+  if (pathname === "/admin" && user) {
+    const admin = getSupabaseAdmin();
+    const { data: role } = await admin
+      .from("user_roles")
+      .select("is_admin")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!role?.is_admin) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/dashboard";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+  }
+
   return supabaseResponse;
 }
 

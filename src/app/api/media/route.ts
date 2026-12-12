@@ -30,6 +30,23 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Acesso negado" }, { status: 403 });
   }
 
+  // Conteúdo privado deve viver na pasta do próprio usuário. Áudios globais
+  // (practices/…, running/coach/…) são compartilhados e não carregam dados privados.
+  const isOwnScoped =
+    path.startsWith("meals/") ||
+    path.startsWith("diary/") ||
+    path.startsWith("avatars/") ||
+    path.startsWith("porques/") ||
+    path.startsWith("chat/") ||
+    path.startsWith("voice/") ||
+    path.startsWith("running/");
+  const isGlobalAsset =
+    path.startsWith("practices/") ||
+    path.startsWith("running/coach/");
+  if (isOwnScoped && !isGlobalAsset && !path.startsWith(`${bucket}/${user.id}/`)) {
+    return NextResponse.json({ error: "Acesso negado" }, { status: 403 });
+  }
+
   try {
     const admin = getSupabaseAdmin();
     const storageBucket = "user-content";

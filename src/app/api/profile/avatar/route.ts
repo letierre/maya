@@ -18,7 +18,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Nenhum arquivo enviado" }, { status: 400 });
     }
 
-    const ext = file.name.split(".").pop() || "jpg";
+    // Aceita apenas imagens; deriva a extensão do MIME real (nunca do nome do
+    // arquivo) e limita o tamanho. Evita HTML/SVG/executável numa bucket pública.
+    const AVATAR_TYPES: Record<string, string> = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    };
+    const ext = AVATAR_TYPES[file.type];
+    if (!ext) {
+      return NextResponse.json({ error: "Formato inválido. Envie JPG, PNG ou WEBP." }, { status: 400 });
+    }
+    const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
+    if (file.size > MAX_AVATAR_BYTES) {
+      return NextResponse.json({ error: "Imagem muito grande (máx. 5 MB)." }, { status: 400 });
+    }
+
     const fileName = `${user.id}_${Date.now()}.${ext}`;
 
     const admin = getSupabaseAdmin();

@@ -10,6 +10,7 @@ import { useTranslation } from "@/lib/useTranslation";
 import { ArrowLeft, Plus, X, Camera, MoreHorizontal } from "lucide-react";
 import type { DiaryEntry } from "@/types";
 import { photoUrl, compressImage, uploadToCloud } from "@/lib/photo-storage";
+import { sanitizeHtml } from "@/lib/sanitize-html";
 
 const MOODS = [
   { value: 1, emoji: "😔", key: "muito_mal" },
@@ -418,7 +419,7 @@ export default function DiarioEntryPage() {
                     const img = (e.target as HTMLElement).closest("img");
                     if (img) setLightboxSrc((img as HTMLImageElement).src);
                   }}
-                  dangerouslySetInnerHTML={{ __html: entry.content }} />
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(entry.content) }} />
               ) : (
                 <div style={{ marginBottom: 16 }}>
                   {entry.content.split("\n").map((line, i) => (
