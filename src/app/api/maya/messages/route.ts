@@ -1,5 +1,6 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { logError } from "@/lib/error-log";
 import { NextRequest, NextResponse } from "next/server";
 
 // GET — load user's chat messages
@@ -46,6 +47,30 @@ export async function POST(req: NextRequest) {
   }
 
   const admin = getSupabaseAdmin();
+
+  // ── Fala da home sendo respondida ──
+  // Se o usuário está respondendo à mensagem da home (o "quote" que ele manteve),
+  // persiste essa fala como mensagem real da Maya ANTES da mensagem dele. Assim
+  // ela não some ao recarregar e a conversa mantém o contexto. Idempotente via
+  // client_id único por dia (índice (user_id, client_id) — reenvio não duplica).
+  const homeContext = body.home_context as { content?: string; client_id?: string } | undefined;
+  if (homeContext?.content) {
+    const homeClientId = homeContext.client_id || `home-context-${new Date().toISOString().slice(0, 10)}`;
+    const { error: homeErr } = await admin.from("chat_messages").upsert(
+      {
+        user_id: user.id,
+        role: "assistant",
+        content: homeContext.content,
+        chat_type: "maya",
+        client_id: homeClientId,
+      },
+      { onConflict: "user_id,client_id", ignoreDuplicates: true },
+    );
+    if (homeErr) {
+      // Best-effort: a resposta do usuário ainda é salva; só registra o erro.
+      logError({ path: "api/maya/messages home-context", message: String(homeErr), userId: user.id, meta: { feature: "maya_home_context" } });
+    }
+  }
 
   // ── Só mensagens do usuário ──
   // As respostas da Maya são persistidas SERVER-SIDE (/api/maya, /api/maya/voice,

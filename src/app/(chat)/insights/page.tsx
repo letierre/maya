@@ -38,6 +38,7 @@ interface Message {
 
 async function persistWithRetry(
   messages: Array<{ role: string; content: string; image_urls?: string[]; client_id?: string }>,
+  homeContext?: { content: string; client_id: string } | null,
   retries = 3,
 ): Promise<boolean> {
   for (let i = 0; i < retries; i++) {
@@ -45,7 +46,10 @@ async function persistWithRetry(
       const res = await fetch("/api/maya/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages }),
+        body: JSON.stringify({
+          messages,
+          ...(homeContext ? { home_context: homeContext } : {}),
+        }),
       });
       if (res.ok) return true;
     } catch {
@@ -260,6 +264,12 @@ export default function MayaChatPage() {
   // Mensagem da Maya vinda da home que o usuário está respondendo — "quote"
   // estilo WhatsApp acima do input. NÃO entra no texto que ele envia; o X a remove.
   const [replyTo, setReplyTo] = useState<string | null>(() => searchParams.get("context"));
+  // Espelha `replyTo` num ref p/ o fluxo de voz ler o valor no instante do envio
+  // (a closure do effect que dispara o envio não enxerga o state mais novo).
+  const replyToRef = useRef<string | null>(null);
+  useEffect(() => {
+    replyToRef.current = replyTo;
+  }, [replyTo]);
   const [sending, setSending] = useState(false);
   const [typing, setTyping] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -779,7 +789,7 @@ export default function MayaChatPage() {
   // Persiste (só na 1ª tentativa), chama a Maya e, em caso de erro, marca a
   // mensagem como "não enviada" — sem resposta genérica da Maya.
   const performTextSend = useCallback(
-    async (msg: Message, list: Message[]) => {
+    async (msg: Message, list: Message[], homeContext?: { content: string; client_id: string } | null) => {
       const clientId = msg.clientId!;
       const patch = (p: Partial<Message>) =>
         setMessages((prev) =>
@@ -799,9 +809,10 @@ export default function MayaChatPage() {
       // client_id + upsert server-side tornam o persist idempotente: um retry de
       // rede não cria a mensagem duas vezes.
       if (!msg.synced) {
-        const ok = await persistWithRetry([
-          { role: "user", content: msg.content, image_urls: msg.imageUrls, client_id: clientId },
-        ]);
+        const ok = await persistWithRetry(
+          [{ role: "user", content: msg.content, image_urls: msg.imageUrls, client_id: clientId }],
+          homeContext,
+        );
         if (ok) patch({ synced: true, status: "delivered" });
       }
 
@@ -879,10 +890,17 @@ export default function MayaChatPage() {
       status: "sent",
       clientId,
     };
+    // Respondendo à mensagem da home? Persiste essa fala como mensagem real da
+    // Maya (para não sumir ao recarregar) junto com a resposta do usuário.
+    const homeContext = replyToRef.current
+      ? { content: replyToRef.current, client_id: `home-context-${nowDate}` }
+      : null;
+
     const updated = [...messages, userMsg];
     setMessages(updated);
     setInput("");
     setReplyTo(null);
+    replyToRef.current = null;
     if (textareaRef.current) textareaRef.current.textContent = "";
     setSelectedImages([]);
     setUploadingImages(false);
@@ -892,7 +910,7 @@ export default function MayaChatPage() {
       textareaRef.current?.focus();
     });
 
-    performTextSend(userMsg, updated);
+    performTextSend(userMsg, updated, homeContext);
   }, [input, sending, messages, selectedImages, performTextSend]);
 
   // ── Voz (gravação turno-a-turno → /api/maya/voice) ──
@@ -971,8 +989,9 @@ export default function MayaChatPage() {
       clientId: string;
       isResend: boolean;
       existingTranscript?: string; // já transcrito (reenvio pós-STT) → pula a etapa 1
+      homeContext?: { content: string; client_id: string } | null;
     }) => {
-      const { blob, mime, duration: recDuration, clientId, isResend, existingTranscript } = payload;
+      const { blob, mime, duration: recDuration, clientId, isResend, existingTranscript, homeContext } = payload;
       const patch = (p: Partial<Message>) =>
         setMessages((prev) =>
           prev.map((m) => (m.clientId === clientId ? { ...m, ...p } : m)),
@@ -1030,6 +1049,10 @@ export default function MayaChatPage() {
           fd.append("timezone", tz);
           fd.append("localHour", String(localHour));
           fd.append("localDate", localDate);
+          if (homeContext) {
+            fd.append("homeContext", homeContext.content);
+            fd.append("homeContextClientId", homeContext.client_id);
+          }
 
           const res = await fetch("/api/maya/voice", { method: "POST", body: fd });
           if (!res.ok) {
@@ -1155,8 +1178,15 @@ export default function MayaChatPage() {
     voiceProcessingRef.current = true;
     const { blob, mime, duration } = voiceBlob;
     const clientId = `v-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    // Respondendo à mensagem da home? Persiste essa fala como mensagem real e
+    // fecha o quote — mesmo comportamento do envio por texto.
+    const homeContext = replyToRef.current
+      ? { content: replyToRef.current, client_id: `home-context-${formatDate()}` }
+      : null;
+    setReplyTo(null);
+    replyToRef.current = null;
     voicePayloadsRef.current.set(clientId, { blob, mime, duration });
-    performVoiceSend({ blob, mime, duration, clientId, isResend: false }).finally(() => {
+    performVoiceSend({ blob, mime, duration, clientId, isResend: false, homeContext }).finally(() => {
       voiceProcessingRef.current = false;
       setVoiceBlob(null);
     });

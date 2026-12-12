@@ -42,6 +42,8 @@ export async function POST(request: Request) {
     let audioBuffer: Buffer;
     let mimeType: string;
     let clientId: string | null = null;
+    let homeContext: string | null = null;
+    let homeContextClientId: string | null = null;
 
     if (contentType.includes("multipart/form-data")) {
       const form = await request.formData();
@@ -50,6 +52,8 @@ export async function POST(request: Request) {
       audioBuffer = Buffer.from(await file.arrayBuffer());
       mimeType = file.type || "audio/webm";
       clientId = form.get("clientId") ? String(form.get("clientId")) : null;
+      homeContext = form.get("homeContext") ? String(form.get("homeContext")) : null;
+      homeContextClientId = form.get("homeContextClientId") ? String(form.get("homeContextClientId")) : null;
     } else {
       const body = await request.json();
       const audioB64 = body.audio as string | undefined;
@@ -57,6 +61,8 @@ export async function POST(request: Request) {
       audioBuffer = Buffer.from(audioB64, "base64");
       mimeType = body.mimeType || "audio/webm";
       clientId = body.clientId ? String(body.clientId) : null;
+      homeContext = body.homeContext ? String(body.homeContext) : null;
+      homeContextClientId = body.homeContextClientId ? String(body.homeContextClientId) : null;
     }
 
     // ── 2) Idempotência: se a mesma chave já foi persistida, reusa (reenvio) ──
@@ -100,6 +106,27 @@ export async function POST(request: Request) {
       userAudioUrl = await uploadVoiceAudio(admin, user.id, audioBuffer, ext, userAudioContentType);
     } catch (uploadErr) {
       logError({ path: "api/maya/voice user-audio", message: String(uploadErr), userId: user.id, meta: { feature: "maya_user_voice_upload" } });
+    }
+
+    // Respondendo à fala da home? Persiste essa fala como mensagem real da Maya
+    // ANTES da mensagem do usuário — assim a etapa de resposta (/reply), que lê o
+    // histórico do banco, enxerga o contexto e a voz não "esquece" a mensagem da
+    // home. Idempotente via client_id por dia (reenvio não duplica).
+    if (homeContext) {
+      const homeClientId = homeContextClientId || `home-context-${new Date().toISOString().slice(0, 10)}`;
+      const { error: homeErr } = await admin.from("chat_messages").upsert(
+        {
+          user_id: user.id,
+          role: "assistant",
+          content: homeContext,
+          chat_type: "maya",
+          client_id: homeClientId,
+        },
+        { onConflict: "user_id,client_id", ignoreDuplicates: true },
+      );
+      if (homeErr) {
+        logError({ path: "api/maya/voice home-context", message: String(homeErr), userId: user.id, meta: { feature: "maya_home_context" } });
+      }
     }
 
     const { error: insertError } = await admin.from("chat_messages").insert({
