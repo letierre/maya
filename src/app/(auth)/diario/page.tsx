@@ -5,7 +5,7 @@ import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "@/lib/useTranslation";
 import { toast } from "sonner";
-import { Plus, ImageIcon, BookOpen, Sparkles, ChevronDown, Lock, Search, Filter } from "lucide-react";
+import { Plus, ImageIcon, ChevronDown, Lock, Search, Filter } from "lucide-react";
 import { photoUrl } from "@/lib/photo-storage";
 import { getLocalDate } from "@/lib/utils";
 import type { DiaryEntry } from "@/types";
@@ -45,7 +45,6 @@ export default function DiarioPage() {
   const { t } = useTranslation();
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [fabOpen, setFabOpen] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [pinPrompt, setPinPrompt] = useState<string | null>(null); // entry id, "setup", or "remove"
   const [pinInput, setPinInput] = useState("");
@@ -506,32 +505,6 @@ export default function DiarioPage() {
 
       {/* FAB */}
       <div className="fixed bottom-20 right-5 z-40 flex flex-col items-end gap-2">
-        {fabOpen && (
-          <>
-            <button type="button" onClick={() => { router.push("/diario/evolucao"); setFabOpen(false); }}
-              style={{
-                display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderRadius: 16,
-                border: "1px solid rgba(167,139,250,0.25)", background: "#1a1530", cursor: "pointer",
-                boxShadow: "0 4px 16px rgba(0,0,0,0.3)",
-              }}>
-              <span style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", color: "#e0d6ff" }}>{t("dj_diario_evolucao")}</span>
-              <span style={{ width: 36, height: 36, borderRadius: "50%", background: "rgba(124,92,255,0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <Sparkles size={16} style={{ color: "#A78BFA" }} />
-              </span>
-            </button>
-            <button type="button" onClick={() => { router.push("/diario/novo"); setFabOpen(false); }}
-              style={{
-                display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderRadius: 16,
-                border: "1px solid rgba(167,139,250,0.25)", background: "#1a1530", cursor: "pointer",
-                boxShadow: "0 4px 16px rgba(0,0,0,0.3)",
-              }}>
-              <span style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", color: "#e0d6ff" }}>{t("dj_diario_livre")}</span>
-              <span style={{ width: 36, height: 36, borderRadius: "50%", background: "rgba(124,92,255,0.15)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <BookOpen size={16} style={{ color: "#A78BFA" }} />
-              </span>
-            </button>
-          </>
-        )}
       {/* ── PIN modals ─────────────────────────────────── */}
       {pinPrompt === "remove" && (
         <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
@@ -631,14 +604,12 @@ export default function DiarioPage() {
         </div>
       )}
 
-        <button type="button" onClick={() => setFabOpen(!fabOpen)}
+        <button type="button" onClick={() => router.push("/diario/novo")}
           style={{
             width: 56, height: 56, borderRadius: "50%",
             background: "#7C5CFF", border: 0, cursor: "pointer",
             display: "flex", alignItems: "center", justifyContent: "center",
             boxShadow: "0 4px 20px rgba(124,92,255,0.4)",
-            transform: fabOpen ? "rotate(45deg)" : "rotate(0deg)",
-            transition: "transform 0.2s ease",
             zIndex: 40,
           }}
           aria-label={t("nova_entrada_title")}>

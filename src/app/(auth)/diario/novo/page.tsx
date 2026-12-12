@@ -550,6 +550,7 @@ export default function NovoDiarioPage() {
               <span style={{
                 fontSize: 11, fontFamily: "monospace", color: "#9e96b5",
                 letterSpacing: ".06em", textTransform: "uppercase",
+                whiteSpace: "nowrap",
               }}>
                 {formatLongDate(entryDate)}
               </span>
@@ -569,7 +570,21 @@ export default function NovoDiarioPage() {
               }} />
           </div>
         </div>
+      </div>
 
+      {/* Title + mood (na linha do título) */}
+      <div style={{ padding: "0 24px 12px", display: "flex", alignItems: "center", gap: 12 }}>
+        <div
+          ref={titleRef}
+          contentEditable suppressContentEditableWarning role="textbox" aria-label={t("titulo")}
+          data-placeholder={t("titulo_opcional")}
+          onInput={(e) => setTitle((e.target as HTMLElement).innerText)}
+          onPaste={handlePaste}
+          style={{
+            flex: 1, outline: "none", fontSize: 28, fontWeight: 800, letterSpacing: "-0.02em",
+            lineHeight: 1.15, minHeight: "1.15em", color: "#e0d6ff",
+          }}
+        />
         {/* Mood picker */}
         <div style={{ position: "relative", flexShrink: 0 }}>
           <button type="button" onClick={() => setMoodOpen(!moodOpen)}
@@ -600,21 +615,6 @@ export default function NovoDiarioPage() {
             </div>
           )}
         </div>
-      </div>
-
-      {/* Title */}
-      <div style={{ padding: "0 24px 12px" }}>
-        <div
-          ref={titleRef}
-          contentEditable suppressContentEditableWarning role="textbox" aria-label={t("titulo")}
-          data-placeholder={t("titulo_opcional")}
-          onInput={(e) => setTitle((e.target as HTMLElement).innerText)}
-          onPaste={handlePaste}
-          style={{
-            outline: "none", fontSize: 28, fontWeight: 800, letterSpacing: "-0.02em",
-            lineHeight: 1.15, minHeight: "1.15em", color: "#e0d6ff",
-          }}
-        />
       </div>
 
       {/* Content */}
