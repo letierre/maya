@@ -1,5 +1,6 @@
 import { getLanguage } from "@/lib/language";
 import { t as tFn } from "@/lib/i18n";
+import { getUserTimezone } from "@/lib/utils";
 
 /** Register the service worker and return the registration, or null if unsupported. */
 export async function registerSW(): Promise<ServiceWorkerRegistration | null> {
@@ -28,7 +29,7 @@ export async function registerSW(): Promise<ServiceWorkerRegistration | null> {
       reg.update().catch(() => {});
     }, 60 * 60 * 1000);
 
-    return null;
+    return reg;
   } catch {
     return null;
   }
@@ -106,5 +107,59 @@ export async function requestPushSubscription(): Promise<{ sub: PushSubscription
     const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
     console.error("Push subscription failed:", msg);
     return { sub: null, error: msg };
+  }
+}
+
+export type PushSyncResult =
+  | { status: "ok" }
+  | { status: "unsupported" }
+  | { status: "denied" }
+  | { status: "error"; error: string };
+
+/**
+ * Garante uma assinatura push válida E persistida no servidor.
+ *
+ * Reconcilia em três passos: pega a assinatura existente (ou cria uma, sem
+ * re-pedir permissão quando ela já está "granted"), faz POST em
+ * /api/push/subscribe e checa se a resposta foi ok. Usado na tela de perfil
+ * e como auto-recuperação global no ServiceWorkerInit — corrige o caso em que
+ * a permissão do navegador está "granted" mas a linha em push_subscriptions
+ * sumiu (SW atualizado, PWA reinstalado, POST anterior que falhou).
+ */
+export async function syncPushSubscription(): Promise<PushSyncResult> {
+  if (typeof window === "undefined") return { status: "unsupported" };
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return { status: "unsupported" };
+
+  const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  if (!vapidKey) return { status: "error", error: tFn(getLanguage(), "push_vapid_nao_configurada") };
+
+  if ("Notification" in window && Notification.permission === "denied") return { status: "denied" };
+
+  try {
+    await navigator.serviceWorker.register("/sw.js");
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidKey),
+      });
+    }
+
+    const res = await fetch("/api/push/subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...sub.toJSON(), timezone: getUserTimezone() }),
+    });
+
+    if (!res.ok) {
+      console.error("Push subscribe failed:", res.status);
+      return { status: "error", error: `subscribe ${res.status}` };
+    }
+    return { status: "ok" };
+  } catch (err) {
+    const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    console.error("Push sync failed:", msg);
+    return { status: "error", error: msg };
   }
 }

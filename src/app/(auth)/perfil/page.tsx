@@ -7,8 +7,7 @@ import { toast } from "sonner";
 import { BellRing, BellOff, Shield } from "lucide-react";
 import { useTranslation } from "@/lib/useTranslation";
 import { LANG_OPTIONS } from "@/lib/i18n";
-import { requestPushSubscription, hasPushPermission } from "@/lib/push-utils";
-import { getUserTimezone } from "@/lib/utils";
+import { syncPushSubscription, hasPushPermission } from "@/lib/push-utils";
 import { LogoutButton } from "@/components/LogoutButton";
 import { InstallAppCard } from "@/components/InstallAppCard";
 import { AvatarCropModal } from "@/components/AvatarCropModal";
@@ -86,34 +85,33 @@ export default function PerfilPage() {
       setPushState("unsupported");
       return;
     }
-    if (hasPushPermission()) {
-      setPushState("granted");
-    } else if ("Notification" in window && Notification.permission === "denied") {
+    if ("Notification" in window && Notification.permission === "denied") {
       setPushState("denied");
+      return;
+    }
+    if (hasPushPermission()) {
+      // Permissão já concedida: reconcilia a assinatura no servidor em silêncio.
+      // Sem isso a tela mostra "ativas" mas o teste falha com "nenhuma assinatura".
+      syncPushSubscription().then((r) => {
+        if (r.status === "ok") setPushState("granted");
+        else if (r.status === "denied") setPushState("denied");
+        else setPushState("unknown");
+      });
     }
   }, []);
 
   const handleEnablePush = async () => {
     setPushState("loading");
-    const { sub, error } = await requestPushSubscription();
-    if (!sub) {
-      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "denied") {
-        setPushState("denied");
-      } else {
-        setPushState("unknown");
-        toast.error(error ?? t("perfil_erro_notif"));
-      }
-      return;
+    const r = await syncPushSubscription();
+    if (r.status === "ok") {
+      setPushState("granted");
+      toast.success(t("perfil_notif_on"));
+    } else if (r.status === "denied") {
+      setPushState("denied");
+    } else {
+      setPushState("unknown");
+      toast.error(t("perfil_erro_notif"));
     }
-    try {
-      await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...sub.toJSON(), timezone: getUserTimezone() }),
-      });
-    } catch { /* retry next visit */ }
-    setPushState("granted");
-    toast.success(t("perfil_notif_on"));
   };
 
   const fileInputRef = useRef<HTMLInputElement>(null);
