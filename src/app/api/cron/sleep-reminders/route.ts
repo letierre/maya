@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { sendPushToUser } from "@/lib/push-send";
-import { getLocalNow, getTimezoneOffset } from "@/lib/utils";
+import { getLocalNow, getTimezoneOffset, getWeekMondayDate } from "@/lib/utils";
+import { computeEngagementSets } from "@/lib/reminder-engagement";
 import { repeatMatches, occKey } from "@/lib/agenda-repeat";
 import { tUser } from "@/lib/server-i18n";
 import type { Lang } from "@/lib/i18n";
@@ -68,16 +69,9 @@ export async function GET(req: NextRequest) {
   for (const [tz, tzUserIds] of usersByTz) {
     const { time: currentTime, date: todaySP, dow: dayOfWeek } = getLocalNow(tz);
 
-    // ── Perfil de comportamento: quem de fato registra refeição (anti-spam) ──
-    // Só lembra refeição de quem já usa o recurso — não empurra o que a pessoa
-    // nunca registra (lente, não filtro: a saúde continua chegando pelos canais que ela usa).
-    const since14Meals = new Date(Date.now() - 14 * 86400000).toISOString();
-    const { data: mealActiveRows } = await admin
-      .from("meals")
-      .select("user_id")
-      .in("user_id", tzUserIds)
-      .gte("data_hora", since14Meals);
-    const mealActiveSet = new Set((mealActiveRows ?? []).map((m) => m.user_id));
+    // ── Engajamento por feature (anti-spam): só recebe lembrete quem usa a feature ──
+    // (diário, refeição, planejamento — espelho do computeMayaPersona, em batch)
+    const engagement = await computeEngagementSets(admin, tzUserIds, tz);
 
     // ── Sleep reminders (user-configured times) ─────────────────────────────
     for (const uid of tzUserIds) {
@@ -153,7 +147,7 @@ export async function GET(req: NextRequest) {
         .in("user_id", tzUserIds);
 
       const loggedSet = new Set((logged ?? []).map((m) => m.user_id));
-      const pending = tzUserIds.filter((uid) => !loggedSet.has(uid) && mealActiveSet.has(uid));
+      const pending = tzUserIds.filter((uid) => !loggedSet.has(uid) && engagement.meal.has(uid));
 
       for (const userId of pending) {
         totalSent += await sendPushToUser(userId, {
@@ -164,6 +158,47 @@ export async function GET(req: NextRequest) {
         });
       }
       log[slot.tipo] = (log[slot.tipo] ?? 0) + pending.length;
+    }
+
+    // ── Lembrete de "agendar o dia" (08:30) — só quem já usa o planejamento ──
+    if (currentTime === "08:30") {
+      const weekMonday = getWeekMondayDate(0, tz);
+      const { data: plannedRows } = await admin
+        .from("weekly_plans")
+        .select("user_id")
+        .in("user_id", tzUserIds)
+        .eq("week_start", weekMonday);
+      const plannedSet = new Set((plannedRows ?? []).map((p) => p.user_id));
+      const pending = [...engagement.plan].filter((uid) => !plannedSet.has(uid));
+      for (const uid of pending) {
+        totalSent += await sendPushToUser(uid, {
+          title: L(uid, "pn_plan_title"),
+          body: L(uid, "pn_plan_body"),
+          tag: "plan-day",
+          data: { url: "/agenda?tab=semana" },
+        });
+      }
+      log.plan = (log.plan ?? 0) + pending.length;
+    }
+
+    // ── Lembrete de diário (21:30) — só quem já escreve no diário ──
+    if (currentTime === "21:30") {
+      const { data: diaryToday } = await admin
+        .from("diary_entries")
+        .select("user_id")
+        .in("user_id", tzUserIds)
+        .eq("date", todaySP);
+      const wroteSet = new Set((diaryToday ?? []).map((d) => d.user_id));
+      const pending = [...engagement.diary].filter((uid) => !wroteSet.has(uid));
+      for (const uid of pending) {
+        totalSent += await sendPushToUser(uid, {
+          title: L(uid, "pn_diary_title"),
+          body: L(uid, "pn_diary_body"),
+          tag: "diary-day",
+          data: { url: "/diario/novo" },
+        });
+      }
+      log.diary = (log.diary ?? 0) + pending.length;
     }
 
     // ── Weekly summary (Sundays at 19:00) ────────────────────────────────────
