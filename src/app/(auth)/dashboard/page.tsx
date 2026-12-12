@@ -602,7 +602,9 @@ function CheckinCard({ todayCheckIn, userGender, loading }: {
     );
   }
 
-  const moodTagId = todayCheckIn?.mood_tags?.[0];
+  // Mostra a emoção mais recente (última do array) — o humor muda ao longo do dia.
+  const moodTags = todayCheckIn?.mood_tags ?? [];
+  const moodTagId = moodTags.length > 0 ? moodTags[moodTags.length - 1] : undefined;
   const moodChip = moodTagId ? getMoodById(moodTagId) : undefined;
   const moodLabel = moodChip ? getMoodLabel(moodChip, userGender) : todayCheckIn?.feeling || null;
   const emoji = moodChip?.emoji ?? "😊";

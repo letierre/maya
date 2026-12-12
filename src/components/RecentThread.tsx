@@ -95,8 +95,10 @@ export function RecentThread({ days, userGender, sparkData }: RecentThreadProps)
         <div className="flex flex-col gap-1.5">
           {last7.map((day, i) => {
             const isToday = day.today;
-            const moodTag = day.mood_tags?.[0];
-            const extraMoods = (day.mood_tags?.length ?? 0) - 1;
+            // Emoção mais recente (última do array), alinhada ao card "Check-in de hoje".
+            const moodTags = day.mood_tags ?? [];
+            const moodTag = moodTags.length > 0 ? moodTags[moodTags.length - 1] : undefined;
+            const extraMoods = moodTags.length - 1;
             const hasScore = day.cuidados !== null && (day.cuidadosTotal ?? 0) > 0;
             const ratio = hasScore ? (day.cuidados ?? 0) / (day.cuidadosTotal ?? 1) : null;
 
