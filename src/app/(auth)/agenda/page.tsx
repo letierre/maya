@@ -35,6 +35,14 @@ function weekRangeLabel(dateStr: string): string {
   return `${fmt(mon)} – ${fmt(sun)}`;
 }
 
+// Offset em semanas entre a semana de dateStr e a semana atual (0=atual, 1=próxima, -1=anterior).
+function weekOffsetFromToday(dateStr: string): number {
+  const today = getLocalDate();
+  const a = new Date(today + "T12:00:00"); a.setDate(a.getDate() - ((a.getDay() + 6) % 7));
+  const b = new Date(dateStr + "T12:00:00"); b.setDate(b.getDate() - ((b.getDay() + 6) % 7));
+  return Math.round((b.getTime() - a.getTime()) / 604800000);
+}
+
 // Nomes curtos dos dias da semana no idioma atual (0=Seg..6=Dom).
 function shortWeekday(i: number): string {
   const d = new Date(2024, 0, 1 + i); // 2024-01-01 é segunda-feira
@@ -229,6 +237,15 @@ function AgendaPage() {
   const { t: tr } = useTranslation();
 
   const today = getLocalDate();
+  // Rótulo relativo da semana ("Esta semana", "Próxima semana", ...).
+  const relativeWeekLabel = (dateStr: string): string => {
+    const off = weekOffsetFromToday(dateStr);
+    if (off === 0) return tr("ag_esta_semana");
+    if (off === 1) return tr("ag_proxima_semana");
+    if (off === -1) return tr("ag_semana_passada");
+    if (off > 1) return tr("ag_daqui_semanas", { count: String(off) });
+    return tr("ag_ha_semanas", { count: String(-off) });
+  };
   const [selectedDate, setSelectedDate] = useState(today);
   const [viewMode, setViewMode] = useState<ViewMode>(initialTab);
   const [activeModule, setActiveModule] = useState<ActiveModule>(tabToModule(initialTab));
@@ -243,6 +260,14 @@ function AgendaPage() {
 
   // Sync: segmented control ↔ module
   const switchView = (mode: ViewMode) => {
+    // Ao entrar no planejamento no fim de semana, abre direto na próxima semana.
+    let target = selectedDate;
+    if (mode === "semana") {
+      const jsDow = new Date(getLocalDate() + "T12:00:00").getDay();
+      const isWeekend = jsDow === 0 || jsDow === 6;
+      if (isWeekend && weekOffsetFromToday(selectedDate) === 0) target = shiftDate(selectedDate, 7);
+    }
+    if (target !== selectedDate) setSelectedDate(target);
     setViewMode(mode);
     setActiveModule(tabToModule(mode));
     const url = new URL(window.location.href);
@@ -251,8 +276,8 @@ function AgendaPage() {
     window.history.replaceState({}, "", url.toString());
     // Refresh data when switching views (garante que criações em qualquer aba apareçam sem F5)
     if (mode === "dia" || mode === "semana" || mode === "lista") {
-      fetchItems(selectedDate);
-      refreshWeekData(selectedDate);
+      fetchItems(target);
+      refreshWeekData(target);
     }
   };
   const [items, setItems] = useState<AgendaItem[]>([]);
@@ -992,7 +1017,12 @@ function AgendaPage() {
               {viewMode === "metas" ? tr("ag_metas") : viewMode === "semana" ? tr("ag_agenda_semana") : viewMode === "lista" ? tr("ag_lista") : tr("ag_agenda_dia")}
             </h1>
             <p style={{ margin: "2px 0 0", fontSize: 13, color: "#A78BFA", fontWeight: 500 }}>
-              {viewMode === "metas" ? tr("ag_acompanhe_progresso") : viewMode === "semana" || viewMode === "lista" ? weekRangeLabel(selectedDate) : formatDateLabel(selectedDate)}
+              {viewMode === "metas" ? tr("ag_acompanhe_progresso") : viewMode === "semana" || viewMode === "lista" ? (
+                <>
+                  <span style={{ fontWeight: 600 }}>{relativeWeekLabel(selectedDate)}</span>
+                  <span style={{ opacity: 0.75 }}> · {weekRangeLabel(selectedDate)}</span>
+                </>
+              ) : formatDateLabel(selectedDate)}
             </p>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

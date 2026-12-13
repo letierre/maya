@@ -365,6 +365,12 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     }
   };
 
+  // Auto-análise: ao entrar no modo Planejar, a Maya já assume a conversa.
+  useEffect(() => {
+    if (planningMode === "plan") requestCompanion();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planningMode]);
+
   const requestAreaSuggestion = async (area: string): Promise<AreaSuggestion | null> => {
     try {
       const res = await fetch("/api/maya/planning-companion", {
@@ -459,6 +465,60 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     }
   };
 
+  // Aplica as pedras sugeridas (só ranks vazios) + todas as tarefas sugeridas de uma vez.
+  const applyAllSuggestions = async (): Promise<boolean> => {
+    try {
+      const stoneSugs = companionData?.suggestedStones || [];
+      const areaSugs = companionData?.areaSuggestions || [];
+      const curStones = [currentPlan?.main_focus, currentPlan?.main_focus_2, currentPlan?.main_focus_3];
+
+      const stonePatch: Record<string, string> = {};
+      for (const s of stoneSugs) {
+        if (!curStones[s.rank - 1]) {
+          const field = s.rank === 1 ? "main_focus" : s.rank === 2 ? "main_focus_2" : "main_focus_3";
+          stonePatch[field] = s.text;
+        }
+      }
+      if (Object.keys(stonePatch).length > 0) {
+        if (currentPlan?.id) {
+          await fetch(`/api/weekly-plans/${currentPlan.id}`, {
+            method: "PATCH", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(stonePatch),
+          });
+        } else {
+          await fetch("/api/weekly-plans", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ week_start: currentWeekStart, ...stonePatch }),
+          });
+        }
+      }
+
+      // Evita duplicar tarefas que já estão no plano (idempotente).
+      const existing = new Set(tasks.map((t: any) => `${t.area}:${String(t.title).toLowerCase()}`));
+      const allTasks = areaSugs.flatMap((a) =>
+        (a.suggestedTasks || []).map((st) => ({ title: st.title, area: a.area, taskType: st.taskType }))
+      ).filter((task) => !existing.has(`${task.area}:${task.title.toLowerCase()}`));
+      await Promise.all(allTasks.map((task) =>
+        fetch("/api/weekly-plans/tasks", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: task.title, area: task.area, day_of_week: null,
+            task_type: task.taskType, week_start: currentWeekStart,
+          }),
+        })
+      ));
+
+      await fetchPlan();
+      toast.success(t("plc_plano_montado"), {
+        description: t("plc_plano_montado_desc", { count: String(allTasks.length) }),
+      });
+      return true;
+    } catch {
+      toast.error(t("plan_erro_adicionar"));
+      return false;
+    }
+  };
+
   const stones = [currentPlan?.main_focus, currentPlan?.main_focus_2, currentPlan?.main_focus_3]
     .filter(Boolean)
     .map((text, i) => ({ rank: i + 1, text: text!, area: undefined as string | undefined }));
@@ -493,10 +553,13 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     setShowAddTask(true);
   };
 
-  // Ao entrar no modo planejar, zera a análise anterior para refletir o plano atual
+  // Ao entrar no modo planejar, zera a análise anterior e dispara a análise automática
   const handleModeChange = (mode: "view" | "plan") => {
     setPlanningMode(mode);
-    if (mode === "plan") setCompanionData(null);
+    if (mode === "plan") {
+      setCompanionData(null);
+      setCompanionLoading(true);
+    }
   };
 
   if (loading) return <p style={{ color: "#9e96b5", fontSize: 13, textAlign: "center", padding: 20 }}>{t("carregando")}</p>;
@@ -522,6 +585,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
           onSetStone={setStoneFromSuggestion}
           onEditTask={openTaskEditor}
           onOpenAddTask={openAddTask}
+          onApplyAll={applyAllSuggestions}
           planMetrics={planMetrics}
           activeCycle={activeCycle}
         />
