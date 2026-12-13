@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useCallback, type CSSProperties } from "react";
 import {
-  Send, Plus, Check, Loader2, Compass,
+  Send, Plus, Check, Loader2, Compass, Pencil,
 } from "lucide-react";
 import { MayaAvatar } from "@/components/MayaAvatar";
 import { AREA_CONFIG, LIFE_AREAS } from "@/lib/planejamento-constants";
@@ -45,6 +45,7 @@ interface PlanningCompanionProps {
   onSendMessage: (text: string, history: { role: "user" | "assistant"; content: string }[]) => Promise<string>;
   onAddTask: (title: string, area: string, dayOfWeek?: number) => Promise<boolean>;
   onSetStone: (rank: number, text: string) => Promise<void>;
+  onEditStone: (rank: number, prefill?: string) => void;
   onEditTask: (task: any) => void;
   onOpenAddTask: (area?: string) => void;
   onApplyAll: () => Promise<boolean>;
@@ -64,6 +65,7 @@ export function PlanningCompanion({
   onSendMessage,
   onAddTask,
   onSetStone,
+  onEditStone,
   onApplyAll,
 }: PlanningCompanionProps) {
   const { t } = useTranslation();
@@ -209,12 +211,10 @@ export function PlanningCompanion({
           background: "linear-gradient(135deg, rgba(124,92,255,0.06) 0%, rgba(94,234,212,0.04) 100%)",
           borderRadius: 16, border: "1px solid rgba(124,92,255,0.1)", padding: "14px 16px", marginBottom: 16,
         }}>
-          <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-            <span style={{ fontSize: 16, flexShrink: 0, marginTop: 1 }}>🧠</span>
-            <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "#d0c8e8", lineHeight: 1.55 }}>
-              {companionData.strategicFeedback}
-            </p>
-          </div>
+          <p style={{ ...sectionLabel, marginBottom: 8 }}>🧠 {t("plc_feedback_semanas")}</p>
+          <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "#d0c8e8", lineHeight: 1.55 }}>
+            {companionData.strategicFeedback}
+          </p>
         </div>
       )}
 
@@ -252,8 +252,8 @@ export function PlanningCompanion({
 
       {/* Pedras da semana */}
       <div style={{ marginBottom: 16 }}>
-        <p style={sectionLabel}>💎 {t("plc_pedras")}</p>
-        <StonesTab companionData={companionData} stones={stones} settingStone={settingStone} onSetStone={handleSetStone} />
+        <p style={sectionLabel}>💎 {t("plc_pedras")} <span style={{ fontWeight: 500, opacity: 0.7 }}>({t("plc_sugestoes")})</span></p>
+        <StonesTab companionData={companionData} stones={stones} settingStone={settingStone} onSetStone={handleSetStone} onEditStone={onEditStone} />
       </div>
 
       {/* Tarefas sugeridas (agrupadas por área, adição com um toque) */}
@@ -389,11 +389,13 @@ function StonesTab({
   stones,
   settingStone,
   onSetStone,
+  onEditStone,
 }: {
   companionData: PlanningCompanionResponse | null;
   stones: (string | null | undefined)[];
   settingStone: number | null;
   onSetStone: (rank: number, text: string) => void;
+  onEditStone: (rank: number, prefill?: string) => void;
 }) {
   const { t } = useTranslation();
   const suggestions = companionData?.suggestedStones || [];
@@ -445,22 +447,43 @@ function StonesTab({
               </p>
             )}
 
-            {suggestion && (
-              <button type="button" onClick={() => onSetStone(rank, suggestion.text)} disabled={isSetting}
+            {suggestion ? (
+              <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
+                <button type="button" onClick={() => onSetStone(rank, suggestion.text)} disabled={isSetting}
+                  style={{
+                    flex: 1, minWidth: 0, padding: "7px 4px", borderRadius: 10, border: 0,
+                    background: isSetting ? "rgba(124,92,255,0.3)" : "rgba(124,92,255,0.14)",
+                    color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: isSetting ? "not-allowed" : "pointer",
+                    fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
+                  }}>
+                  {isSetting ? (
+                    <Loader2 size={10} style={{ animation: "spin 1s linear infinite" }} />
+                  ) : currentText ? (
+                    <Send size={10} />
+                  ) : (
+                    <Plus size={10} />
+                  )}
+                  {isSetting ? t("plc_definindo") : currentText ? t("plc_trocar") : t("plc_usar")}
+                </button>
+                <button type="button" onClick={() => onEditStone(rank, shown || undefined)} title={t("plan_editar")}
+                  style={{
+                    width: 30, height: 30, flexShrink: 0, borderRadius: 10,
+                    border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
+                    color: "#A78BFA", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                    fontFamily: "inherit",
+                  }}>
+                  <Pencil size={12} />
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => onEditStone(rank, shown || undefined)}
                 style={{
-                  marginTop: 8, padding: "7px 4px", borderRadius: 10, border: 0, width: "100%",
-                  background: isSetting ? "rgba(124,92,255,0.3)" : "rgba(124,92,255,0.14)",
-                  color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: isSetting ? "not-allowed" : "pointer",
+                  marginTop: 8, width: "100%", padding: "7px 4px", borderRadius: 10,
+                  border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
+                  color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: "pointer",
                   fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
                 }}>
-                {isSetting ? (
-                  <Loader2 size={10} style={{ animation: "spin 1s linear infinite" }} />
-                ) : currentText ? (
-                  <Send size={10} />
-                ) : (
-                  <Plus size={10} />
-                )}
-                {isSetting ? t("plc_definindo") : currentText ? t("plc_trocar") : t("plc_usar")}
+                <Pencil size={11} /> {t("plan_editar")}
               </button>
             )}
           </div>

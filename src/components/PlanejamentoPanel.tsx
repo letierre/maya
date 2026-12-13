@@ -520,6 +520,15 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     }
   };
 
+  // Abre o editor de pedras a partir da sessão guiada (lápis no card de pedra).
+  const openStoneEditorFromCompanion = (rank: number, prefill?: string) => {
+    setEditingStoneIndex(rank - 1);
+    setStone1(rank === 1 ? (prefill ?? "") : (currentPlan?.main_focus ?? ""));
+    setStone2(rank === 2 ? (prefill ?? "") : (currentPlan?.main_focus_2 ?? ""));
+    setStone3(rank === 3 ? (prefill ?? "") : (currentPlan?.main_focus_3 ?? ""));
+    setShowStoneEditor(true);
+  };
+
   const stones = [currentPlan?.main_focus, currentPlan?.main_focus_2, currentPlan?.main_focus_3]
     .filter(Boolean)
     .map((text, i) => ({ rank: i + 1, text: text!, area: undefined as string | undefined }));
@@ -584,6 +593,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
           onSendMessage={sendPlanningMessage}
           onAddTask={addTaskFromSuggestion}
           onSetStone={setStoneFromSuggestion}
+          onEditStone={openStoneEditorFromCompanion}
           onEditTask={openTaskEditor}
           onOpenAddTask={openAddTask}
           onApplyAll={applyAllSuggestions}
