@@ -7,6 +7,7 @@ import { Plus, Star, ChevronDown, Clock, X, Check } from "lucide-react";
 import { toast } from "sonner";
 import { celebrate } from "@/lib/celebrate";
 import { filterActiveAgenda } from "@/lib/agenda-repeat";
+import { compressImage } from "@/lib/photo-storage";
 import type { TaskArea, AreaSuggestion } from "@/types";
 import {
   AREA_CONFIG, ALL_AREAS, LIFE_AREAS,
@@ -104,6 +105,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
   const [activeGoals, setActiveGoals] = useState<any[]>([]);
   const [activeCycle, setActiveCycle] = useState<QuarterlyCycle | null>(null);
   const [okrLoading, setOkrLoading] = useState(true);
+  const [areaPhotos, setAreaPhotos] = useState<Record<string, string>>({});
 
   const fetchPlan = async () => {
     try {
@@ -143,6 +145,9 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
       .then(r => r.json())
       .then(d => {
         if (d?.name) setFirstName(d.name.split(" ")[0]);
+        if (d?.context?.area_photos && typeof d.context.area_photos === "object") {
+          setAreaPhotos(d.context.area_photos as Record<string, string>);
+        }
       })
       .catch(() => {});
     // Fetch active goals for planning mode
@@ -520,6 +525,46 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     }
   };
 
+  const uploadAreaPhoto = async (area: string, file: File) => {
+    try {
+      const base64 = await compressImage(file, { maxDim: 900, quality: 0.72 });
+      const res = await fetch("/api/planejamento/area-photo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ area, base64 }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.path) {
+          setAreaPhotos((prev) => ({ ...prev, [area]: data.path }));
+          toast.success(t("plc_adicionar_foto"));
+        }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err?.error || t("plan_erro_adicionar"));
+      }
+    } catch {
+      toast.error(t("plan_erro_adicionar"));
+    }
+  };
+
+  const removeAreaPhoto = async (area: string) => {
+    try {
+      const res = await fetch("/api/planejamento/area-photo", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ area }),
+      });
+      if (res.ok) {
+        setAreaPhotos((prev) => {
+          const next = { ...prev };
+          delete next[area];
+          return next;
+        });
+      }
+    } catch {}
+  };
+
   // Abre o editor de pedras a partir da sessão guiada (lápis no card de pedra).
   const openStoneEditorFromCompanion = (rank: number, prefill?: string) => {
     setEditingStoneIndex(rank - 1);
@@ -587,7 +632,14 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
           firstName={firstName}
           stones={[currentPlan?.main_focus, currentPlan?.main_focus_2, currentPlan?.main_focus_3]}
           areasWithTasks={LIFE_AREAS.filter(a => (taskTotalByArea[a] || 0) > 0)}
-          tasksByArea={(area: string) => tasks.filter((t: any) => t.area === area)}
+          existingTasksByArea={(area: string) => {
+            const plan = tasks.filter((t: any) => t.area === area).map((t: any) => ({ id: t.id, title: t.title, status: t.status, kind: "plan" as const }));
+            const agenda = agendaItems.filter((it: any) => it.area === area && it.item_type === "tarefa").map((it: any) => ({ id: it.id, title: it.title, status: it.status, kind: "agenda" as const }));
+            return [...plan, ...agenda];
+          }}
+          areaPhotos={areaPhotos}
+          onUploadAreaPhoto={uploadAreaPhoto}
+          onRemoveAreaPhoto={removeAreaPhoto}
           onRequestCompanion={requestCompanion}
           onSuggestArea={requestAreaSuggestion}
           onSendMessage={sendPlanningMessage}

@@ -25,7 +25,8 @@ export async function GET(request: Request) {
                  path.startsWith("chat/") ? "chat" :
                  path.startsWith("voice/") ? "voice" :
                  path.startsWith("practices/") ? "practices" :
-                 path.startsWith("running/") ? "running" : null;
+                 path.startsWith("running/") ? "running" :
+                 path.startsWith("areas/") ? "areas" : null;
   if (!bucket) {
     return NextResponse.json({ error: "Acesso negado" }, { status: 403 });
   }
@@ -39,7 +40,8 @@ export async function GET(request: Request) {
     path.startsWith("porques/") ||
     path.startsWith("chat/") ||
     path.startsWith("voice/") ||
-    path.startsWith("running/");
+    path.startsWith("running/") ||
+    path.startsWith("areas/");
   const isGlobalAsset =
     path.startsWith("practices/") ||
     path.startsWith("running/coach/");

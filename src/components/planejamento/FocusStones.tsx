@@ -14,7 +14,7 @@ interface FocusStonesProps {
   onEdit: () => void;
 }
 
-const COLORS = ["#7C5CFF", "#5EEAD4", "#F59E0B"];
+const COLORS = ["#F5B301", "#BCC6D0", "#CD7F32"];
 
 export function FocusStones({ stones, onEdit }: FocusStonesProps) {
   const { t } = useTranslation();
@@ -58,7 +58,7 @@ export function FocusStones({ stones, onEdit }: FocusStonesProps) {
 
               {/* Emoji */}
               <span style={{ fontSize: 24, display: "block", marginBottom: 8 }}>
-                {["💎","🪨","🔮"][i]}
+                {["🥇","🥈","🥉"][i]}
               </span>
 
               {/* Title */}

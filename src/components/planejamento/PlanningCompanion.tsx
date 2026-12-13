@@ -2,10 +2,11 @@
 
 import { useState, useMemo, useCallback, type CSSProperties } from "react";
 import {
-  Send, Plus, Check, Loader2, Compass, Pencil,
+  Send, Plus, Check, Loader2, Compass, Pencil, Camera,
 } from "lucide-react";
 import { MayaAvatar } from "@/components/MayaAvatar";
-import { AREA_CONFIG, LIFE_AREAS } from "@/lib/planejamento-constants";
+import { AREA_CONFIG, AREA_ICON_IMAGES, LIFE_AREAS } from "@/lib/planejamento-constants";
+import { photoUrl } from "@/lib/photo-storage";
 import { useTranslation } from "@/lib/useTranslation";
 import type {
   PlanningCompanionResponse,
@@ -14,8 +15,8 @@ import type {
   AreaSuggestion,
 } from "@/types";
 
-const STONE_COLORS = ["#7C5CFF", "#5EEAD4", "#F59E0B"];
-const STONE_EMOJIS = ["💎", "🪨", "🔮"];
+const STONE_COLORS = ["#F5B301", "#BCC6D0", "#CD7F32"];
+const STONE_EMOJIS = ["🥇", "🥈", "🥉"];
 const STONE_LABELS = ["I", "II", "III"];
 
 const primaryBtn: CSSProperties = {
@@ -33,13 +34,21 @@ const sectionLabel: CSSProperties = {
 
 // ── Props ────────────────────────────────────────────────────────────
 
+interface ExistingTask {
+  id: string;
+  title: string;
+  status: string;
+  kind: "plan" | "agenda";
+}
+
 interface PlanningCompanionProps {
   companionData: PlanningCompanionResponse | null;
   loading: boolean;
   firstName: string;
   stones: (string | null | undefined)[];
   areasWithTasks: string[];
-  tasksByArea: (area: string) => any[];
+  existingTasksByArea: (area: string) => ExistingTask[];
+  areaPhotos: Record<string, string>;
   onRequestCompanion: () => void;
   onSuggestArea: (area: string) => Promise<AreaSuggestion | null>;
   onSendMessage: (text: string, history: { role: "user" | "assistant"; content: string }[]) => Promise<string>;
@@ -49,6 +58,8 @@ interface PlanningCompanionProps {
   onEditTask: (task: any) => void;
   onOpenAddTask: (area?: string) => void;
   onApplyAll: () => Promise<boolean>;
+  onUploadAreaPhoto: (area: string, file: File) => Promise<void>;
+  onRemoveAreaPhoto: (area: string) => Promise<void>;
   planMetrics: { strongest: string; weakest: string; balance: number | null; variation: number | null };
   activeCycle?: import("@/types").QuarterlyCycle | null;
 }
@@ -61,12 +72,16 @@ export function PlanningCompanion({
   firstName,
   stones,
   areasWithTasks,
+  existingTasksByArea,
+  areaPhotos,
   onRequestCompanion,
   onSendMessage,
   onAddTask,
   onSetStone,
   onEditStone,
   onApplyAll,
+  onUploadAreaPhoto,
+  onRemoveAreaPhoto,
 }: PlanningCompanionProps) {
   const { t } = useTranslation();
   const [addedTasks, setAddedTasks] = useState<Set<string>>(new Set());
@@ -256,15 +271,19 @@ export function PlanningCompanion({
         <StonesTab companionData={companionData} stones={stones} settingStone={settingStone} onSetStone={handleSetStone} onEditStone={onEditStone} />
       </div>
 
-      {/* Tarefas sugeridas (agrupadas por área, adição com um toque) */}
-      {suggestedTaskCount > 0 && (
+      {/* Áreas — o que já está na semana (plano + agenda) + sugestões da Maya */}
+      {(suggestedTaskCount > 0 || LIFE_AREAS.some((a) => existingTasksByArea(a).length > 0)) && (
         <div style={{ marginBottom: 16 }}>
-          <p style={sectionLabel}>📋 {t("plc_sugestoes_maya")}</p>
-          <SuggestedTasksFlat
+          <p style={sectionLabel}>📋 {t("plc_areas")}</p>
+          <AreasSection
             areaSuggestions={companionData.areaSuggestions || []}
+            existingTasksByArea={existingTasksByArea}
+            areaPhotos={areaPhotos}
             addedTasks={addedTasks}
             addingTask={addingTask}
             onAddTask={handleAddTask}
+            onUploadAreaPhoto={onUploadAreaPhoto}
+            onRemoveAreaPhoto={onRemoveAreaPhoto}
           />
         </div>
       )}
@@ -415,7 +434,6 @@ function StonesTab({
         const currentText = stones[i] || null;
         const suggestion = suggestionMap[rank];
         const isSetting = settingStone === rank;
-        const shown = suggestion?.text || currentText;
 
         return (
           <div key={rank} style={{
@@ -430,61 +448,84 @@ function StonesTab({
               </span>
             </div>
 
-            <p style={{
-              margin: 0, fontSize: 11.5, fontWeight: shown ? 600 : 400,
-              color: shown ? "#e0d6ff" : "#5a5470", lineHeight: 1.35, flex: 1,
-              fontStyle: shown ? undefined : "italic",
-            }}>
-              {shown || t("plc_nao_definida")}
-            </p>
-
-            {suggestion?.rationale && (
-              <p style={{
-                margin: "6px 0 0", fontSize: 9, color: "#6a657a", lineHeight: 1.3,
-                maxHeight: "2.6em", overflow: "hidden",
-              }}>
-                {suggestion.rationale}
-              </p>
-            )}
-
-            {suggestion ? (
-              <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
-                <button type="button" onClick={() => onSetStone(rank, suggestion.text)} disabled={isSetting}
-                  style={{
-                    flex: 1, minWidth: 0, padding: "7px 4px", borderRadius: 10, border: 0,
-                    background: isSetting ? "rgba(124,92,255,0.3)" : "rgba(124,92,255,0.14)",
-                    color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: isSetting ? "not-allowed" : "pointer",
-                    fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
-                  }}>
-                  {isSetting ? (
-                    <Loader2 size={10} style={{ animation: "spin 1s linear infinite" }} />
-                  ) : currentText ? (
-                    <Send size={10} />
-                  ) : (
-                    <Plus size={10} />
-                  )}
-                  {isSetting ? t("plc_definindo") : currentText ? t("plc_trocar") : t("plc_usar")}
-                </button>
-                <button type="button" onClick={() => onEditStone(rank, shown || undefined)} title={t("plan_editar")}
-                  style={{
-                    width: 30, height: 30, flexShrink: 0, borderRadius: 10,
-                    border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
-                    color: "#A78BFA", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-                    fontFamily: "inherit",
-                  }}>
-                  <Pencil size={12} />
-                </button>
-              </div>
+            {currentText ? (
+              // Pedra já salva: fica bloqueada — mostra o que está definido, sem nova sugestão.
+              <>
+                <p style={{ margin: 0, fontSize: 11.5, fontWeight: 600, color: "#e0d6ff", lineHeight: 1.35, flex: 1 }}>
+                  {currentText}
+                </p>
+                <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ flex: 1, fontSize: 9, fontWeight: 700, color: STONE_COLORS[i], display: "inline-flex", alignItems: "center", gap: 3 }}>
+                    <Check size={11} /> {t("plc_definida")}
+                  </span>
+                  <button type="button" onClick={() => onEditStone(rank, currentText)} title={t("plan_editar")}
+                    style={{
+                      width: 30, height: 30, flexShrink: 0, borderRadius: 10,
+                      border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
+                      color: "#A78BFA", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                      fontFamily: "inherit",
+                    }}>
+                    <Pencil size={12} />
+                  </button>
+                </div>
+              </>
             ) : (
-              <button type="button" onClick={() => onEditStone(rank, shown || undefined)}
-                style={{
-                  marginTop: 8, width: "100%", padding: "7px 4px", borderRadius: 10,
-                  border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
-                  color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: "pointer",
-                  fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
+              <>
+                <p style={{
+                  margin: 0, fontSize: 11.5, fontWeight: suggestion?.text ? 600 : 400,
+                  color: suggestion?.text ? "#e0d6ff" : "#5a5470", lineHeight: 1.35, flex: 1,
+                  fontStyle: suggestion?.text ? undefined : "italic",
                 }}>
-                <Pencil size={11} /> {t("plan_editar")}
-              </button>
+                  {suggestion?.text || t("plc_nao_definida")}
+                </p>
+
+                {suggestion?.rationale && (
+                  <p style={{
+                    margin: "6px 0 0", fontSize: 9, color: "#6a657a", lineHeight: 1.3,
+                    maxHeight: "2.6em", overflow: "hidden",
+                  }}>
+                    {suggestion.rationale}
+                  </p>
+                )}
+
+                {suggestion ? (
+                  <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
+                    <button type="button" onClick={() => onSetStone(rank, suggestion.text)} disabled={isSetting}
+                      style={{
+                        flex: 1, minWidth: 0, padding: "7px 4px", borderRadius: 10, border: 0,
+                        background: isSetting ? "rgba(124,92,255,0.3)" : "rgba(124,92,255,0.14)",
+                        color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: isSetting ? "not-allowed" : "pointer",
+                        fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
+                      }}>
+                      {isSetting ? (
+                        <Loader2 size={10} style={{ animation: "spin 1s linear infinite" }} />
+                      ) : (
+                        <Plus size={10} />
+                      )}
+                      {isSetting ? t("plc_definindo") : t("plc_usar")}
+                    </button>
+                    <button type="button" onClick={() => onEditStone(rank, suggestion.text)} title={t("plan_editar")}
+                      style={{
+                        width: 30, height: 30, flexShrink: 0, borderRadius: 10,
+                        border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
+                        color: "#A78BFA", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                        fontFamily: "inherit",
+                      }}>
+                      <Pencil size={12} />
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => onEditStone(rank)}
+                    style={{
+                      marginTop: 8, width: "100%", padding: "7px 4px", borderRadius: 10,
+                      border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
+                      color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: "pointer",
+                      fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
+                    }}>
+                    <Pencil size={11} /> {t("plan_editar")}
+                  </button>
+                )}
+              </>
             )}
           </div>
         );
@@ -495,83 +536,238 @@ function StonesTab({
   );
 }
 
-// ── Tarefas sugeridas (agrupadas por área) ───────────────────────────────
+// ── Áreas da semana (já planejado + sugestões + foto + nova tarefa) ──────
 
-function SuggestedTasksFlat({
+function AreaIcon({ area, size = 22 }: { area: string; size?: number }) {
+  const [failed, setFailed] = useState(false);
+  const src = AREA_ICON_IMAGES[area as keyof typeof AREA_ICON_IMAGES];
+  const emoji = AREA_CONFIG[area as keyof typeof AREA_CONFIG]?.emoji || "•";
+  if (!src || failed) {
+    return (
+      <span style={{ fontSize: size * 0.75, width: size, height: size, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        {emoji}
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      onError={() => setFailed(true)}
+      style={{ width: size, height: size, objectFit: "contain", flexShrink: 0 }}
+    />
+  );
+}
+
+function AreasSection({
   areaSuggestions,
+  existingTasksByArea,
+  areaPhotos,
   addedTasks,
   addingTask,
   onAddTask,
+  onUploadAreaPhoto,
+  onRemoveAreaPhoto,
 }: {
   areaSuggestions: AreaSuggestion[];
+  existingTasksByArea: (area: string) => ExistingTask[];
+  areaPhotos: Record<string, string>;
   addedTasks: Set<string>;
   addingTask: string | null;
   onAddTask: (title: string, area: string) => void;
+  onUploadAreaPhoto: (area: string, file: File) => Promise<void>;
+  onRemoveAreaPhoto: (area: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const [customInput, setCustomInput] = useState<Record<string, string>>({});
+  const [uploadingArea, setUploadingArea] = useState<string | null>(null);
+
+  const suggestionMap = useMemo(() => {
+    const map: Record<string, AreaSuggestion> = {};
+    areaSuggestions.forEach((a) => { map[a.area] = a; });
+    return map;
+  }, [areaSuggestions]);
+
+  const displayAreas = useMemo(() => {
+    const set = new Set<string>(areaSuggestions.map((a) => a.area));
+    LIFE_AREAS.forEach((a) => { if ((existingTasksByArea(a) || []).length > 0) set.add(a); });
+    return LIFE_AREAS.filter((a) => set.has(a));
+  }, [areaSuggestions, existingTasksByArea]);
+
+  const submitCustom = useCallback(async (area: string) => {
+    const title = (customInput[area] || "").trim();
+    if (!title) return;
+    setCustomInput((prev) => ({ ...prev, [area]: "" }));
+    await onAddTask(title, area);
+  }, [customInput, onAddTask]);
+
+  const handleFile = useCallback(async (area: string, file: File | null) => {
+    if (!file) return;
+    setUploadingArea(area);
+    try {
+      await onUploadAreaPhoto(area, file);
+    } finally {
+      setUploadingArea(null);
+    }
+  }, [onUploadAreaPhoto]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      {areaSuggestions.filter((a) => a.suggestedTasks?.length).map((a) => {
-        const emoji = AREA_CONFIG[a.area as keyof typeof AREA_CONFIG]?.emoji || "•";
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {displayAreas.map((area) => {
+        const suggestion = suggestionMap[area];
+        const existing = existingTasksByArea(area) || [];
+        const photo = areaPhotos[area];
+        const label = t(AREA_CONFIG[area as keyof typeof AREA_CONFIG]?.labelKey) || area;
+        const isUploading = uploadingArea === area;
+
         return (
-          <div key={a.area} style={{
+          <div key={area} style={{
             background: "#151520", borderRadius: 16,
             border: "1px solid rgba(167,139,250,0.08)", padding: "12px 14px",
           }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: a.message ? 6 : 4 }}>
-              <span style={{ fontSize: 16 }}>{emoji}</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: "#e0d6ff" }}>
-                {a.areaLabel || t(AREA_CONFIG[a.area as keyof typeof AREA_CONFIG]?.labelKey) || a.area}
+            {/* Header: ícone + rótulo + foto da área */}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+              <AreaIcon area={area} />
+              <span style={{ fontSize: 13, fontWeight: 700, color: "#e0d6ff", flex: 1 }}>
+                {label}
               </span>
-            </div>
-            {a.message && (
-              <p style={{ margin: "0 0 8px", fontSize: 11, color: "#9e96b5", lineHeight: 1.45 }}>{a.message}</p>
-            )}
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              {a.suggestedTasks.map((st: SuggestedTask, i: number) => {
-                const key = `${a.area}:${st.title}`;
-                const alreadyAdded = addedTasks.has(key);
-                const isAdding = addingTask === key;
-                return (
-                  <div key={i} style={{
-                    display: "flex", alignItems: "center", gap: 8, padding: "8px 0",
-                    borderTop: i > 0 ? "1px solid rgba(167,139,250,0.04)" : "none",
-                  }}>
-                    <span style={{
-                      width: 6, height: 6, borderRadius: "50%",
-                      background: st.taskType === "crescimento" ? "#5EEAD4" : "#A78BFA",
-                      flexShrink: 0,
-                    }} />
-                    <span style={{ flex: 1, fontSize: 12, fontWeight: 500, color: "#e0d6ff" }}>
-                      {st.title}
-                    </span>
-                    <span style={{
-                      fontSize: 8, fontWeight: 700, padding: "2px 6px", borderRadius: 9999, flexShrink: 0,
-                      color: st.taskType === "crescimento" ? "#5EEAD4" : "#A78BFA",
-                      background: st.taskType === "crescimento" ? "rgba(94,234,212,0.1)" : "rgba(124,92,255,0.1)",
+              {photo ? (
+                <div style={{ position: "relative", flexShrink: 0 }}>
+                  <img
+                    src={photoUrl(photo) || undefined}
+                    alt={label}
+                    style={{ width: 42, height: 42, borderRadius: 10, objectFit: "cover", border: "1px solid rgba(167,139,250,0.2)", display: "block" }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onRemoveAreaPhoto(area)}
+                    title={t("plc_remover_foto")}
+                    style={{
+                      position: "absolute", top: -6, right: -6, width: 16, height: 16,
+                      borderRadius: "50%", border: 0, background: "#FF5C5C", color: "#fff",
+                      fontSize: 9, lineHeight: 1, cursor: "pointer",
+                      display: "flex", alignItems: "center", justifyContent: "center",
                     }}>
-                      {st.taskType === "crescimento" ? t("plan_crescer") : t("plan_habito")}
-                    </span>
-                    <button type="button" onClick={() => onAddTask(st.title, a.area)}
-                      disabled={alreadyAdded || isAdding}
-                      style={{
-                        width: 28, height: 28, borderRadius: "50%", border: 0,
-                        background: alreadyAdded ? "rgba(94,234,212,0.15)" : "rgba(124,92,255,0.12)",
-                        color: alreadyAdded ? "#5EEAD4" : "#A78BFA",
-                        cursor: alreadyAdded ? "default" : "pointer",
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                        flexShrink: 0, transition: "all .15s ease",
+                    ✕
+                  </button>
+                </div>
+              ) : (
+                <label style={{
+                  display: "inline-flex", alignItems: "center", gap: 5, padding: "6px 10px",
+                  borderRadius: 10, border: "1px dashed rgba(167,139,250,0.25)",
+                  background: "rgba(124,92,255,0.04)", color: "#A78BFA", fontSize: 10, fontWeight: 600,
+                  cursor: "pointer", flexShrink: 0,
+                }}>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      e.currentTarget.value = "";
+                      handleFile(area, f);
+                    }}
+                  />
+                  {isUploading ? <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} /> : <Camera size={13} />}
+                  {t("plc_adicionar_foto")}
+                </label>
+              )}
+            </div>
+
+            {/* O que já está na semana (plano + agenda) */}
+            {existing.length > 0 && (
+              <div style={{ marginBottom: suggestion ? 10 : 0 }}>
+                <p style={{ margin: "0 0 4px", fontSize: 9, fontWeight: 700, color: "#6a657a", textTransform: "uppercase", letterSpacing: ".06em" }}>
+                  {t("plc_na_semana")}
+                </p>
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  {existing.map((task) => {
+                    const done = task.status === "concluida";
+                    return (
+                      <div key={task.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0" }}>
+                        <span style={{
+                          width: 6, height: 6, borderRadius: "50%", flexShrink: 0,
+                          background: done ? "#22D18B" : "rgba(167,139,250,0.4)",
+                        }} />
+                        <span style={{ flex: 1, fontSize: 12, color: done ? "#5a5470" : "#c9c2e0", textDecoration: done ? "line-through" : "none" }}>
+                          {task.title}
+                        </span>
+                        {task.kind === "agenda" && <span style={{ fontSize: 9, color: "#6a657a", flexShrink: 0 }}>🗓</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Sugestões da Maya */}
+            {suggestion && (suggestion.suggestedTasks?.length > 0) && (
+              <div>
+                {suggestion.message && (
+                  <p style={{ margin: "0 0 6px", fontSize: 11, color: "#9e96b5", lineHeight: 1.45 }}>{suggestion.message}</p>
+                )}
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  {suggestion.suggestedTasks.map((st: SuggestedTask, i: number) => {
+                    const key = `${area}:${st.title}`;
+                    const alreadyAdded = addedTasks.has(key);
+                    const isAdding = addingTask === key;
+                    return (
+                      <div key={i} style={{
+                        display: "flex", alignItems: "center", gap: 8, padding: "7px 0",
+                        borderTop: i > 0 ? "1px solid rgba(167,139,250,0.04)" : "none",
                       }}>
-                      {alreadyAdded ? <Check size={12} /> : isAdding ? (
-                        <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} />
-                      ) : (
-                        <Plus size={12} />
-                      )}
-                    </button>
-                  </div>
-                );
-              })}
+                        <span style={{
+                          width: 6, height: 6, borderRadius: "50%",
+                          background: st.taskType === "crescimento" ? "#5EEAD4" : "#A78BFA",
+                          flexShrink: 0,
+                        }} />
+                        <span style={{ flex: 1, fontSize: 12, fontWeight: 500, color: "#e0d6ff" }}>
+                          {st.title}
+                        </span>
+                        <button type="button" onClick={() => onAddTask(st.title, area)}
+                          disabled={alreadyAdded || isAdding}
+                          style={{
+                            width: 26, height: 26, borderRadius: "50%", border: 0,
+                            background: alreadyAdded ? "rgba(94,234,212,0.15)" : "rgba(124,92,255,0.12)",
+                            color: alreadyAdded ? "#5EEAD4" : "#A78BFA",
+                            cursor: alreadyAdded ? "default" : "pointer",
+                            display: "flex", alignItems: "center", justifyContent: "center",
+                            flexShrink: 0, transition: "all .15s ease",
+                          }}>
+                          {alreadyAdded ? <Check size={12} /> : isAdding ? (
+                            <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} />
+                          ) : (
+                            <Plus size={12} />
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Nova tarefa própria */}
+            <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+              <input
+                value={customInput[area] || ""}
+                onChange={(e) => setCustomInput((prev) => ({ ...prev, [area]: e.target.value }))}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitCustom(area); } }}
+                placeholder={t("plc_escrever_tarefa")}
+                style={{
+                  flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: 10,
+                  border: "1px solid rgba(167,139,250,0.15)", background: "#0B0B10",
+                  color: "#e0d6ff", fontSize: 12, fontFamily: "inherit", outline: "none",
+                }}
+              />
+              <button type="button" onClick={() => submitCustom(area)} disabled={!(customInput[area] || "").trim()}
+                style={{
+                  width: 32, height: 32, borderRadius: 10, border: 0, background: "#7C5CFF",
+                  color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                  flexShrink: 0, opacity: (customInput[area] || "").trim() ? 1 : 0.5,
+                }}>
+                <Plus size={14} />
+              </button>
             </div>
           </div>
         );
