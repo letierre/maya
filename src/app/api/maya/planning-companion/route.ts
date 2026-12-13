@@ -251,7 +251,7 @@ Você DEVE responder EXATAMENTE neste formato JSON (sem texto antes ou depois):
   * Se uma área tem visão mas está vazia no plano, pergunte com curiosidade: "Sua visão para [área] é linda — quer pensar em algo para essa semana que te aproxime dela?"
   * Conecte pedras sugeridas com a visão: "Essa pedra te aproxima da sua visão de [área]"
   * Se um KR está alinhado com uma visão, mencione essa cascata: visão → KR → pedra
-- Dê sugestões de tarefas para TODAS as 8 áreas da vida (saúde, carreira, finanças, relacionamentos, mente, família, lazer, espiritualidade) — mesmo as que já têm tarefas
+- Dê sugestões de tarefas priorizando as áreas VAZIAS e as alinhadas aos KRs ativos (e visão de 5 anos) — não precisa listar as 8 áreas
 - Se o diário mencionou algo relevante, conecte ("Você escreveu 'me sinto sobrecarregada' e carreira tem 7 tarefas...")
 - Se metas ativas estão paradas, lembre com leveza
 - Se houver HISTÓRICO DE SEMANAS ANTERIORES, USE-O: compare por área e diga o que fazer de diferente — o que repetir, o que parar, o que começar. Identifique padrões reais (área sempre zerada, queda progressiva, tarefa que nunca conclui) e liste-os em "patterns"
@@ -261,7 +261,7 @@ Você DEVE responder EXATAMENTE neste formato JSON (sem texto antes ou depois):
 - NUNCA responda apenas "você não tem tarefas na área X, quer sugestões?" — o usuário já está aqui para RECEBER sugestões. Entregue as tarefas prontas, principalmente para as áreas vazias
 - Se não há informação suficiente para personalizar, seja honesta e encorajadora
 - suggestedStones: sugira 0-3 pedras. Se as pedras atuais já são boas, retorne array vazio
-- areaSuggestions: inclua uma entrada para CADA uma das 8 áreas da vida, com 2 a 3 tarefas sugeridas cada. Nas áreas que já têm tarefas, sugira ideias que complementem ou aprofundem o que já existe — não repita títulos já presentes. Considere também áreas dos KRs ativos
+- areaSuggestions: inclua de 3 a 6 áreas (as que mais precisam), com 1 a 2 tarefas sugeridas cada. Nas áreas que já têm tarefas, só complemente se fizer sentido — não repita títulos já presentes. Priorize áreas vazias e KRs ativos
 - taskType: "manutencao" para hábitos/rotina, "crescimento" para coisas novas/expansão
 - NUNCA invente dados. Se não sabe algo sobre a pessoa, não finja que sabe.
 - TEXTO PLANO, sem markdown.`;
@@ -494,7 +494,7 @@ export async function POST(request: Request) {
       ? `Sugira tarefas concretas para a área ${AREA_LABELS[focusArea] || focusArea}. Responda APENAS o JSON no formato especificado, sem texto antes ou depois.`
       : `Analise o plano da semana e me ajude como conselheira estratégica. Responda APENAS o JSON no formato especificado, sem texto antes ou depois.`;
 
-    const llmResponse = await callLLM(fullPrompt, userMessage, { maxTokens: focusArea ? 500 : 1500, feature: "maya_planning", userId: user.id });
+    const llmResponse = await callLLM(fullPrompt, userMessage, { maxTokens: focusArea ? 700 : 4000, feature: "maya_planning", userId: user.id });
 
     // ── Parse JSON response ──
     let parsed: PlanningCompanionResponse;
@@ -502,7 +502,15 @@ export async function POST(request: Request) {
       // Extract JSON from response (may have markdown fences or extra text)
       const jsonMatch = llmResponse.match(/\{[\s\S]*\}/);
       if (!jsonMatch) throw new Error("No JSON found in response");
-      const raw = JSON.parse(jsonMatch[0]);
+      let raw: any;
+      try {
+        raw = JSON.parse(jsonMatch[0]);
+      } catch {
+        // Resposta truncada pelo modelo: reaproveita até o último '}' válido.
+        const cut = jsonMatch[0].lastIndexOf("}");
+        if (cut <= 0) throw new Error("Truncated JSON");
+        raw = JSON.parse(jsonMatch[0].slice(0, cut + 1));
+      }
 
       if (focusArea) {
         // Focused shape: { message, suggestedTasks } → wrap as a single area suggestion

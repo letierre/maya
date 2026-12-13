@@ -233,8 +233,8 @@ export function PlanningCompanion({
         </div>
       )}
 
-      {/* Áreas ainda vazias */}
-      {emptyAreas.length > 0 && (
+      {/* Áreas ainda vazias — só faz sentido depois que a semana já tem um plano */}
+      {emptyAreas.length > 0 && areasWithTasks.length > 0 && (
         <div style={{
           background: "rgba(255,159,67,0.06)", borderRadius: 14,
           border: "1px solid rgba(255,159,67,0.15)", padding: "12px 14px", marginBottom: 16,
@@ -248,19 +248,6 @@ export function PlanningCompanion({
             {emptyAreas.map((a) => `${AREA_CONFIG[a as keyof typeof AREA_CONFIG]?.emoji || "•"} ${t(AREA_CONFIG[a as keyof typeof AREA_CONFIG]?.labelKey) || a}`).join(", ")}
           </p>
         </div>
-      )}
-
-      {/* Ação principal: montar o plano inteiro de uma vez */}
-      {hasSuggestions && !allTasksAdded && (
-        <button type="button" onClick={handleApplyAll} disabled={applyingAll}
-          style={{ ...primaryBtn, width: "100%", marginBottom: 16 }}>
-          {applyingAll ? (
-            <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />
-          ) : (
-            <Compass size={16} />
-          )}
-          {applyingAll ? t("plc_montando") : t("plc_montar_plano")}
-        </button>
       )}
 
       {/* Pedras da semana */}
@@ -280,6 +267,19 @@ export function PlanningCompanion({
             onAddTask={handleAddTask}
           />
         </div>
+      )}
+
+      {/* Ação principal: montar o plano inteiro de uma vez */}
+      {hasSuggestions && !allTasksAdded && (
+        <button type="button" onClick={handleApplyAll} disabled={applyingAll}
+          style={{ ...primaryBtn, width: "100%", marginBottom: 20 }}>
+          {applyingAll ? (
+            <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />
+          ) : (
+            <Compass size={16} />
+          )}
+          {applyingAll ? t("plc_montando") : t("plc_montar_plano")}
+        </button>
       )}
 
       {/* Responder à Maya */}
@@ -407,95 +407,61 @@ function StonesTab({
   }, [suggestions]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
       {[0, 1, 2].map((i) => {
         const rank = i + 1;
         const currentText = stones[i] || null;
         const suggestion = suggestionMap[rank];
         const isSetting = settingStone === rank;
+        const shown = suggestion?.text || currentText;
 
         return (
           <div key={rank} style={{
-            background: "linear-gradient(135deg, #1a1530 0%, rgba(124,92,255,0.06) 100%)",
-            borderRadius: 18, border: `1px solid ${STONE_COLORS[i]}22`,
-            padding: "16px", position: "relative", overflow: "hidden",
+            background: "linear-gradient(180deg, #1a1530 0%, rgba(124,92,255,0.06) 100%)",
+            borderRadius: 16, border: `1px solid ${STONE_COLORS[i]}22`,
+            padding: 12, display: "flex", flexDirection: "column", minHeight: 152,
           }}>
-            <div style={{
-              position: "absolute", top: 10, right: 14, fontSize: 32, fontWeight: 800,
-              color: STONE_COLORS[i], opacity: 0.2, fontFamily: "monospace", lineHeight: 1,
-            }}>
-              {STONE_LABELS[i]}
+            <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 8 }}>
+              <span style={{ fontSize: 15, lineHeight: 1 }}>{STONE_EMOJIS[i]}</span>
+              <span style={{ fontSize: 9, fontWeight: 800, color: STONE_COLORS[i], fontFamily: "monospace" }}>
+                {STONE_LABELS[i]}
+              </span>
             </div>
 
-            <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-              <span style={{ fontSize: 26, flexShrink: 0 }}>{STONE_EMOJIS[i]}</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ margin: "0 0 2px", fontSize: 10, fontWeight: 700, color: "#6a657a", letterSpacing: ".06em", textTransform: "uppercase" }}>
-                  {t("plan_pedra", { rank: STONE_LABELS[i] })}
-                </p>
-                {currentText ? (
-                  <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#e0d6ff", lineHeight: 1.3 }}>
-                    {currentText}
-                  </p>
-                ) : (
-                  <p style={{ margin: 0, fontSize: 13, color: "#5a5470", fontStyle: "italic" }}>
-                    {t("plc_nao_definida")}
-                  </p>
-                )}
-              </div>
-            </div>
+            <p style={{
+              margin: 0, fontSize: 11.5, fontWeight: shown ? 600 : 400,
+              color: shown ? "#e0d6ff" : "#5a5470", lineHeight: 1.35, flex: 1,
+              fontStyle: shown ? undefined : "italic",
+            }}>
+              {shown || t("plc_nao_definida")}
+            </p>
+
+            {suggestion?.rationale && (
+              <p style={{
+                margin: "6px 0 0", fontSize: 9, color: "#6a657a", lineHeight: 1.3,
+                maxHeight: "2.6em", overflow: "hidden",
+              }}>
+                {suggestion.rationale}
+              </p>
+            )}
 
             {suggestion && (
-              <div style={{ marginTop: 12, padding: "10px 12px", borderRadius: 12, background: "rgba(124,92,255,0.08)", border: "1px solid rgba(124,92,255,0.1)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                  <span style={{ fontSize: 12 }}>🧠</span>
-                  <span style={{ fontSize: 10, fontWeight: 600, color: "#A78BFA" }}>
-                    {t("plc_maya_sugere")}
-                  </span>
-                </div>
-                <p style={{ margin: "0 0 4px", fontSize: 13, fontWeight: 600, color: "#e0d6ff", lineHeight: 1.4 }}>
-                  {suggestion.text}
-                </p>
-                <p style={{ margin: "0 0 8px", fontSize: 11, color: "#6a657a", lineHeight: 1.4 }}>
-                  {suggestion.rationale}
-                </p>
-                <button type="button" onClick={() => onSetStone(rank, suggestion.text)} disabled={isSetting}
-                  style={{
-                    display: "inline-flex", alignItems: "center", gap: 4, padding: "6px 14px",
-                    borderRadius: 10, border: 0, background: isSetting ? "rgba(124,92,255,0.3)" : "rgba(124,92,255,0.15)",
-                    color: "#A78BFA", fontSize: 11, fontWeight: 700, cursor: isSetting ? "not-allowed" : "pointer",
-                    fontFamily: "inherit", transition: "all .15s ease",
-                  }}>
-                  {isSetting ? (
-                    <>
-                      <Loader2 size={11} style={{ animation: "spin 1s linear infinite" }} />
-                      {t("plc_definindo")}
-                    </>
-                  ) : currentText ? (
-                    <>
-                      <Send size={11} />
-                      {t("plc_substituir_pedra")}
-                    </>
-                  ) : (
-                    <>
-                      <Plus size={11} />
-                      {t("plc_usar_pedra")}
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-
-            {!suggestion && !currentText && (
-              <p style={{ margin: "12px 0 0", fontSize: 11, color: "#5a5470" }}>
-                {t("plc_defina_foco")}
-              </p>
-            )}
-
-            {!suggestion && currentText && (
-              <p style={{ margin: "10px 0 0", fontSize: 10, color: "#5a5470" }}>
-                {t("plc_pedra_definida_ok")}
-              </p>
+              <button type="button" onClick={() => onSetStone(rank, suggestion.text)} disabled={isSetting}
+                style={{
+                  marginTop: 8, padding: "7px 4px", borderRadius: 10, border: 0, width: "100%",
+                  background: isSetting ? "rgba(124,92,255,0.3)" : "rgba(124,92,255,0.14)",
+                  color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: isSetting ? "not-allowed" : "pointer",
+                  fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
+                }}>
+                {isSetting ? (
+                  <Loader2 size={10} style={{ animation: "spin 1s linear infinite" }} />
+                ) : currentText ? (
+                  <Send size={10} />
+                ) : (
+                  <Plus size={10} />
+                )}
+                {isSetting ? t("plc_definindo") : currentText ? t("plc_trocar") : t("plc_usar")}
+              </button>
             )}
           </div>
         );
