@@ -157,7 +157,7 @@ export function PlanningCompanion({
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 20 }}>
           <MayaAvatar state="hero" size={160} />
           <p style={{ margin: "12px 0 6px", fontSize: 16, fontWeight: 700, color: "#e0d6ff", textAlign: "center" }}>
-            {firstName ? t("plc_vamos_planejar_nome", { name: firstName }) : t("plc_vamos_planejar")}
+            {t("plc_analise_falhou")}
           </p>
           <p style={{ margin: "0 0 16px", fontSize: 13, color: "#9e96b5", textAlign: "center", maxWidth: 320, lineHeight: 1.5 }}>
             {t("plc_erro_tentar_novamente")}

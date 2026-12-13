@@ -246,7 +246,15 @@ function AgendaPage() {
     if (off > 1) return tr("ag_daqui_semanas", { count: String(off) });
     return tr("ag_ha_semanas", { count: String(-off) });
   };
-  const [selectedDate, setSelectedDate] = useState(today);
+  const [selectedDate, setSelectedDate] = useState(() => {
+    // Ao abrir direto no hub Semana no fim de semana, já entra na próxima semana.
+    if (initialTab === "semana") {
+      const jsDow = new Date(today + "T12:00:00").getDay();
+      const isWeekend = jsDow === 0 || jsDow === 6;
+      if (isWeekend) return shiftDate(today, 7);
+    }
+    return today;
+  });
   const [viewMode, setViewMode] = useState<ViewMode>(initialTab);
   const [activeModule, setActiveModule] = useState<ActiveModule>(tabToModule(initialTab));
   const [listaFilter, setListaFilter] = useState<string>("todos");

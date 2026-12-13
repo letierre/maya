@@ -97,8 +97,8 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
   const [insightLoading, setInsightLoading] = useState(true);
 
   // ── Modo Planejamento ──
-  const [planningMode, setPlanningMode] = useState<"view" | "plan">("view");
-  const [companionLoading, setCompanionLoading] = useState(false);
+  const [planningMode, setPlanningMode] = useState<"view" | "plan">("plan");
+  const [companionLoading, setCompanionLoading] = useState(true);
   const [companionData, setCompanionData] = useState<PlanningCompanionResponse | null>(null);
   const [firstName, setFirstName] = useState("");
   const [activeGoals, setActiveGoals] = useState<any[]>([]);
@@ -365,11 +365,12 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     }
   };
 
-  // Auto-análise: ao entrar no modo Planejar, a Maya já assume a conversa.
+  // Auto-análise: ao entrar no modo Planejar (e ao trocar de semana), a Maya
+  // já assume a conversa — só depois que o plano/tarefas da semana carregaram.
   useEffect(() => {
-    if (planningMode === "plan") requestCompanion();
+    if (planningMode === "plan" && !loading) requestCompanion();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planningMode]);
+  }, [planningMode, loading, currentWeekStart]);
 
   const requestAreaSuggestion = async (area: string): Promise<AreaSuggestion | null> => {
     try {
