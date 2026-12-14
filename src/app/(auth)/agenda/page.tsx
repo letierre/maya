@@ -1543,10 +1543,12 @@ function AgendaPage() {
               <button type="button" onClick={() => setEditingPlanTask(null)} style={{ background: "none", border: 0, color: "#9e96b5", fontSize: 18, cursor: "pointer" }}>✕</button>
             </div>
 
-            {/* Title */}
-            <input value={planEditTitle} onChange={e => setPlanEditTitle(e.target.value)}
-              placeholder={tr("titulo")}
-              style={{...modalInput, marginBottom: 12}} autoFocus />
+            {/* Title — quebra em linhas para mostrar o texto inteiro */}
+            <AutoGrowTitle value={planEditTitle} onChange={setPlanEditTitle}
+              placeholder={tr("titulo")} autoFocus style={{ marginBottom: 2 }} />
+            <p style={{ margin: "0 0 12px", fontSize: 9, color: planEditTitle.length >= TASK_TITLE_MAX ? "#FF9F43" : "#6a657a", textAlign: "right" }}>
+              {planEditTitle.length}/{TASK_TITLE_MAX}
+            </p>
 
             {/* Day selector */}
             <label style={{ fontSize: 10, color: "#9e96b5", marginBottom: 6, display: "block" }}>{tr("ag_mover_para")}</label>
@@ -1684,10 +1686,12 @@ function AgendaPage() {
                 }}>{tr("ag_tarefa")}</button>
             </div>
 
-            {/* Title */}
-            <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
-              placeholder={tr("titulo")}
-              style={modalInput} autoFocus />
+            {/* Title — quebra em linhas para mostrar o texto inteiro */}
+            <AutoGrowTitle value={newTitle} onChange={setNewTitle}
+              placeholder={tr("titulo")} autoFocus style={{ marginBottom: 2 }} />
+            <p style={{ margin: "0 0 12px", fontSize: 9, color: newTitle.length >= TASK_TITLE_MAX ? "#FF9F43" : "#6a657a", textAlign: "right" }}>
+              {newTitle.length}/{TASK_TITLE_MAX}
+            </p>
 
             {/* Time (only for compromisso) */}
             {newItemType === "compromisso" && (
@@ -2021,6 +2025,38 @@ const modalInput: React.CSSProperties = {
   background: "#0B0B10", color: "#e0d6ff", fontSize: 14,
   fontFamily: "inherit", outline: "none",
 };
+
+const TASK_TITLE_MAX = 200;
+
+// Campo de título que quebra em várias linhas (sem scroll horizontal/vertical)
+// e respeita o limite de caracteres — usado nos modais de tarefa da agenda.
+function AutoGrowTitle({ value, onChange, placeholder, autoFocus, style }: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  autoFocus?: boolean;
+  style?: React.CSSProperties;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      rows={1}
+      maxLength={TASK_TITLE_MAX}
+      placeholder={placeholder}
+      autoFocus={autoFocus}
+      style={{ ...modalInput, resize: "none", overflow: "hidden", lineHeight: 1.4, minHeight: 44, ...style }}
+    />
+  );
+}
 
 const nativeInputWrapper: React.CSSProperties = {
   overflow: "hidden", borderRadius: 12,
@@ -2760,8 +2796,10 @@ function ListView({ allWeekTasks, compromissos, selectedDate, setAllWeekTasks, r
           style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px 20px", overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
           <div style={{ width: "100%", maxWidth: 400, background: "#151520", borderRadius: 24, padding: 24, border: "1px solid rgba(167,139,250,0.15)" }}>
             <h3 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 700, color: "#e0d6ff" }}>{tr("editar")}</h3>
-            <input value={editTitle} onChange={e => setEditTitle(e.target.value)} placeholder={tr("titulo")} autoFocus
-              style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "#0B0B10", color: "#e0d6ff", fontSize: 14, fontFamily: "inherit", outline: "none" }} />
+            <AutoGrowTitle value={editTitle} onChange={setEditTitle} placeholder={tr("titulo")} autoFocus style={{ marginBottom: 2 }} />
+            <p style={{ margin: "0 0 12px", fontSize: 9, color: editTitle.length >= TASK_TITLE_MAX ? "#FF9F43" : "#6a657a", textAlign: "right" }}>
+              {editTitle.length}/{TASK_TITLE_MAX}
+            </p>
             {/* Mudar de dia */}
             <div style={{ marginTop: 12 }}>
               <label style={{ fontSize: 10, color: "#9e96b5", marginBottom: 4, display: "block" }}>{tr("ag_mudar_dia")}</label>
