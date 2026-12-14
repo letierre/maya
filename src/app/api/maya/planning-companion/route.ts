@@ -263,7 +263,7 @@ Você DEVE responder EXATAMENTE neste formato JSON (sem texto antes ou depois):
 - suggestedStones: sugira 0-3 pedras, APENAS para ranks que ainda estão VAZIOS. Se uma pedra já está definida (ex: Pedra I já existe no estado atual), NÃO retorne sugestão para esse rank — o card daquela pedra fica bloqueado. Se as pedras atuais já são boas, retorne array vazio
 - suggestedStones: o campo "rationale" deve ter no MÁXIMO 100 caracteres (uma frase curta e direta). O "text" deve ser curto (até ~80 caracteres), acionável
 - IMPORTANTE: cada semana tem no MÁXIMO 3 pedras (I, II e III). O histórico mostra TAREFAS planejadas, não pedras — nunca diga que uma semana teve mais de 3 pedras.
-- areaSuggestions: inclua de 3 a 6 áreas (as que mais precisam), com 1 a 2 tarefas sugeridas cada. Nas áreas que já têm tarefas, só complemente se fizer sentido — não repita títulos já presentes. Priorize áreas vazias e KRs ativos
+- areaSuggestions: inclua de 3 a 6 áreas (as que mais precisam), com 1 a 2 tarefas sugeridas cada. Priorize áreas vazias e KRs ativos. ANTES de sugerir qualquer tarefa, confira a seção "DETALHE DAS TAREFAS DESTA SEMANA" — ela lista o que JÁ ESTÁ planejado. NUNCA sugira uma tarefa igual ou semanticamente equivalente a um título que já aparece lá (ex: se já existe "Correr no parque", não sugira "Fazer uma corrida" nem "Caminhar no parque"). Se a área já tem tarefas suficientes para a semana, NÃO repita nem reformule — priorize outra área que precise mais
 - taskType: "manutencao" para hábitos/rotina, "crescimento" para coisas novas/expansão
 - NUNCA invente dados. Se não sabe algo sobre a pessoa, não finja que sabe.
 - TEXTO PLANO, sem markdown.`;

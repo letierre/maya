@@ -295,7 +295,7 @@ export function LifeWheel({ done, totals, emojis, weekLabel, stones }: LifeWheel
       }));
       AREAS.forEach((a, i) => {
         const a2 = angle(i);
-        const labelDist = 108 + (i === 1 ? 36 : i === 7 ? 33 : 26); // Carreira & Saúde need extra breathing room
+        const labelDist = 108 + (i === 0 ? 20 : i === 1 ? 36 : i === 7 ? 33 : 26); // Espiritualidade (topo) precisa de folga p/ não cortar
         const lx = 150 + labelDist * Math.cos(a2); // SVG x coordinate (emoji center)
         const ly = 150 + labelDist * Math.sin(a2); // SVG y coordinate
         const cx = wheelX + lx * svgToCanvas;
@@ -578,7 +578,7 @@ export function LifeWheel({ done, totals, emojis, weekLabel, stones }: LifeWheel
           {/* Area labels — emoji + título + contagem feitos/total, fora da roda */}
           {AREAS.map((a, i) => {
             const a2 = angle(i);
-            const labelDist = R + (i === 1 ? 36 : i === 7 ? 33 : 26); // Carreira & Saúde need extra breathing room
+            const labelDist = R + (i === 0 ? 20 : i === 1 ? 36 : i === 7 ? 33 : 26); // Espiritualidade (topo) precisa de folga p/ não cortar
             const lx = CX + labelDist * Math.cos(a2);
             const ly = CY + labelDist * Math.sin(a2);
             const pct = mounted ? doneVolume[i] : 0;

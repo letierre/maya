@@ -124,15 +124,9 @@ export function PlanningCompanion({
   const handleApplyAll = useCallback(async () => {
     if (applyingAll) return;
     setApplyingAll(true);
-    const ok = await onApplyAll();
-    if (ok) {
-      const all = companionData?.areaSuggestions?.flatMap((a) =>
-        (a.suggestedTasks || []).map((st) => `${a.area}:${st.title}`)
-      ) || [];
-      setAddedTasks((prev) => new Set([...prev, ...all]));
-    }
+    await onApplyAll();
     setApplyingAll(false);
-  }, [applyingAll, onApplyAll, companionData]);
+  }, [applyingAll, onApplyAll]);
 
   const handleSendChat = useCallback(async () => {
     const text = chatInput.trim();
@@ -191,11 +185,6 @@ export function PlanningCompanion({
   const suggestedTaskCount = companionData.areaSuggestions?.reduce(
     (sum, a) => sum + (a.suggestedTasks?.length || 0), 0,
   ) || 0;
-  const hasSuggestions = (companionData.suggestedStones?.length || 0) > 0 || suggestedTaskCount > 0;
-  const allTaskKeys = companionData.areaSuggestions?.flatMap((a) =>
-    (a.suggestedTasks || []).map((st) => `${a.area}:${st.title}`)
-  ) || [];
-  const allTasksAdded = allTaskKeys.length > 0 && allTaskKeys.every((k) => addedTasks.has(k));
 
   // ── Render: sessão guiada (fluxo linear) ───────────────────────────
   return (
@@ -288,18 +277,16 @@ export function PlanningCompanion({
         </div>
       )}
 
-      {/* Ação principal: montar o plano inteiro de uma vez */}
-      {hasSuggestions && !allTasksAdded && (
-        <button type="button" onClick={handleApplyAll} disabled={applyingAll}
-          style={{ ...primaryBtn, width: "100%", marginBottom: 20 }}>
-          {applyingAll ? (
-            <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />
-          ) : (
-            <Compass size={16} />
-          )}
-          {applyingAll ? t("plc_montando") : t("plc_montar_plano")}
-        </button>
-      )}
+      {/* Ação principal: finalizar e ver o plano montado */}
+      <button type="button" onClick={handleApplyAll} disabled={applyingAll}
+        style={{ ...primaryBtn, width: "100%", marginBottom: 20 }}>
+        {applyingAll ? (
+          <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />
+        ) : (
+          <Compass size={16} />
+        )}
+        {applyingAll ? t("plc_montando") : t("plc_montar_plano")}
+      </button>
 
       {/* Responder à Maya */}
       <div style={{ marginBottom: 16 }}>
