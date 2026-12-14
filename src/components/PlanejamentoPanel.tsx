@@ -423,8 +423,9 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     return false;
   };
 
-  const setStoneFromSuggestion = async (rank: number, text: string) => {
+  const setStoneFromSuggestion = async (rank: number, text: string, area?: string) => {
     const labels = ["I", "II", "III"];
+    let ok = false;
     if (!currentPlan?.id) {
       const res = await fetch("/api/weekly-plans", {
         method: "POST",
@@ -436,33 +437,46 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
           main_focus_3: rank === 3 ? text : "",
         }),
       });
-      if (res.ok) {
-        await fetchPlan();
-        toast.success(t("plan_pedra_definida", { rank: labels[rank - 1] }), {
-          description: `"${text.slice(0, 50)}"`,
-        });
-      } else {
-        toast.error(t("plan_erro_definir"));
-      }
+      ok = res.ok;
+    } else {
+      const body: Record<string, string> = {};
+      if (rank === 1) body.main_focus = text;
+      if (rank === 2) body.main_focus_2 = text;
+      if (rank === 3) body.main_focus_3 = text;
+      const res = await fetch(`/api/weekly-plans/${currentPlan.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      ok = res.ok;
+    }
+
+    if (!ok) {
+      toast.error(t("plan_erro_definir"));
       return;
     }
-    const body: Record<string, string> = {};
-    if (rank === 1) body.main_focus = text;
-    if (rank === 2) body.main_focus_2 = text;
-    if (rank === 3) body.main_focus_3 = text;
-    const res = await fetch(`/api/weekly-plans/${currentPlan.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (res.ok) {
-      await fetchPlan();
-      toast.success(t("plan_pedra_atualizada", { rank: labels[rank - 1] }), {
-        description: `"${text.slice(0, 50)}"`,
+
+    // A pedra também vira uma tarefa da semana, vinculada à sua área e marcada
+    // com stone_rank (badge I/II/III) — assim aparece na lista de tarefas da área.
+    if (area) {
+      await fetch("/api/weekly-plans/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: text,
+          area,
+          day_of_week: null,
+          task_type: "crescimento",
+          week_start: currentWeekStart,
+          stone_rank: rank,
+        }),
       });
-    } else {
-      toast.error(t("plan_erro_atualizar"));
     }
+
+    await fetchPlan();
+    toast.success(t("plan_pedra_definida", { rank: labels[rank - 1] }), {
+      description: `"${text.slice(0, 50)}"`,
+    });
   };
 
   // Finaliza a sessão: pedras ("Usar") e tarefas ("+") já são salvas na hora.

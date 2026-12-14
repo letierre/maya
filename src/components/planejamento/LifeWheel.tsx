@@ -295,7 +295,7 @@ export function LifeWheel({ done, totals, emojis, weekLabel, stones }: LifeWheel
       }));
       AREAS.forEach((a, i) => {
         const a2 = angle(i);
-        const labelDist = 108 + (i === 0 ? 20 : i === 1 ? 36 : i === 7 ? 33 : 26); // Espiritualidade (topo) precisa de folga p/ não cortar
+        const labelDist = 108 + (i === 0 ? 30 : i === 1 ? 36 : i === 7 ? 33 : 26); // Espiritualidade (topo) precisa de folga p/ não cortar
         const lx = 150 + labelDist * Math.cos(a2); // SVG x coordinate (emoji center)
         const ly = 150 + labelDist * Math.sin(a2); // SVG y coordinate
         const cx = wheelX + lx * svgToCanvas;
@@ -578,9 +578,12 @@ export function LifeWheel({ done, totals, emojis, weekLabel, stones }: LifeWheel
           {/* Area labels — emoji + título + contagem feitos/total, fora da roda */}
           {AREAS.map((a, i) => {
             const a2 = angle(i);
-            const labelDist = R + (i === 0 ? 20 : i === 1 ? 36 : i === 7 ? 33 : 26); // Espiritualidade (topo) precisa de folga p/ não cortar
+            const isTop = i === 0; // espiritualidade: bloco (emoji+título+contagem) mais apertado no topo
+            const labelDist = R + (i === 0 ? 30 : i === 1 ? 36 : i === 7 ? 33 : 26);
             const lx = CX + labelDist * Math.cos(a2);
             const ly = CY + labelDist * Math.sin(a2);
+            const titleOff = isTop ? 9 : 14;
+            const countOff = isTop ? 21 : 26;
             const pct = mounted ? doneVolume[i] : 0;
             const planPct = mounted ? planned[i] : 0;
             const empty = pct === 0 && planPct === 0;
@@ -596,12 +599,12 @@ export function LifeWheel({ done, totals, emojis, weekLabel, stones }: LifeWheel
                     {a.emoji}
                   </text>
                 )}
-                <text x={lx} y={ly + 14} textAnchor="middle" dominantBaseline="middle"
+                <text x={lx} y={ly + titleOff} textAnchor="middle" dominantBaseline="middle"
                   fontSize="9.5" fontWeight="600" fill={a.color} letterSpacing=".03em">
                   {t(a.labelKey)}
                 </text>
                 {tot > 0 && (
-                  <text x={lx} y={ly + 26} textAnchor="middle" dominantBaseline="middle"
+                  <text x={lx} y={ly + countOff} textAnchor="middle" dominantBaseline="middle"
                     fontSize="8.5" fontWeight="700" fill="#b8b0d6" letterSpacing=".02em">
                     {`${d}/${tot}`}
                   </text>

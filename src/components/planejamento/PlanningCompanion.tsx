@@ -53,7 +53,7 @@ interface PlanningCompanionProps {
   onSuggestArea: (area: string) => Promise<AreaSuggestion | null>;
   onSendMessage: (text: string, history: { role: "user" | "assistant"; content: string }[]) => Promise<string>;
   onAddTask: (title: string, area: string, dayOfWeek?: number) => Promise<boolean>;
-  onSetStone: (rank: number, text: string) => Promise<void>;
+  onSetStone: (rank: number, text: string, area?: string) => Promise<void>;
   onEditStone: (rank: number, prefill?: string) => void;
   onEditTask: (task: any) => void;
   onOpenAddTask: (area?: string) => void;
@@ -113,9 +113,9 @@ export function PlanningCompanion({
   );
 
   const handleSetStone = useCallback(
-    async (rank: number, text: string) => {
+    async (rank: number, text: string, area?: string) => {
       setSettingStone(rank);
-      await onSetStone(rank, text);
+      await onSetStone(rank, text, area);
       setSettingStone(null);
     },
     [onSetStone],
@@ -400,7 +400,7 @@ function StonesTab({
   companionData: PlanningCompanionResponse | null;
   stones: (string | null | undefined)[];
   settingStone: number | null;
-  onSetStone: (rank: number, text: string) => void;
+  onSetStone: (rank: number, text: string, area?: string) => void;
   onEditStone: (rank: number, prefill?: string) => void;
 }) {
   const { t } = useTranslation();
@@ -478,7 +478,7 @@ function StonesTab({
               </div>
             ) : suggestion ? (
               <div style={{ display: "flex", gap: 6 }}>
-                <button type="button" onClick={() => onSetStone(rank, suggestion.text)} disabled={isSetting}
+                <button type="button" onClick={() => onSetStone(rank, suggestion.text, suggestion.area)} disabled={isSetting}
                   style={{
                     flex: 1, minWidth: 0, padding: "7px 4px", borderRadius: 10, border: 0,
                     background: isSetting ? "rgba(124,92,255,0.3)" : "rgba(124,92,255,0.14)",

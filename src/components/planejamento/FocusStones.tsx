@@ -65,7 +65,7 @@ export function FocusStones({ stones, onEdit }: FocusStonesProps) {
               <p style={{
                 margin: "0 0 4px", fontSize: 14, fontWeight: 700,
                 color: "#e0d6ff", lineHeight: 1.25, letterSpacing: "-0.01em",
-                overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+                wordBreak: "break-word",
               }}>
                 {s.text}
               </p>

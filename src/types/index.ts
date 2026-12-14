@@ -391,6 +391,7 @@ export interface PlanningStoneSuggestion {
   rank: 1 | 2 | 3;
   text: string;
   rationale: string;
+  area?: string;
 }
 
 export interface PlanningCompanionResponse {
