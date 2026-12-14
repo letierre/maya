@@ -2,7 +2,7 @@
 import { getLocale } from "@/lib/language";
 import { useTranslation } from "@/lib/useTranslation";
 
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Plus, Star, ChevronDown, Clock, X, Check } from "lucide-react";
 import { toast } from "sonner";
 import { celebrate } from "@/lib/celebrate";
@@ -70,6 +70,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
   const [newTaskType, setNewTaskType] = useState<"manutencao" | "crescimento">("manutencao");
   const [newIsStone, setNewIsStone] = useState(false);
   const [newStoneRank, setNewStoneRank] = useState(1);
+  const [newTaskDesc, setNewTaskDesc] = useState("");
 
   // Review form
   const [reviewWin, setReviewWin] = useState("");
@@ -84,6 +85,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
   const [planEditStone, setPlanEditStone] = useState(false);
   const [planEditStoneRank, setPlanEditStoneRank] = useState(1);
   const [planEditTime, setPlanEditTime] = useState("");
+  const [planEditDesc, setPlanEditDesc] = useState("");
   const [planShowMore, setPlanShowMore] = useState(false);
   const [showStoneEditor, setShowStoneEditor] = useState(false);
   const [stone1, setStone1] = useState("");
@@ -219,6 +221,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
         task_type: newTaskType, scheduled_time: newTaskTime || null,
         week_start: currentWeekStart,
         stone_rank: newIsStone ? newStoneRank : null,
+        description: newTaskDesc.trim() || null,
       }),
     });
     if (res.ok) {
@@ -233,7 +236,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     // Define a pedra da semana (cria o plano se ainda não existir)
     if (newIsStone) await setPlanStone(newStoneRank, title);
 
-    setShowAddTask(false); setNewTaskTitle(""); setNewTaskTime(""); setNewIsStone(false); setNewStoneRank(1);
+    setShowAddTask(false); setNewTaskTitle(""); setNewTaskDesc(""); setNewTaskTime(""); setNewIsStone(false); setNewStoneRank(1);
     fetchPlan();
   };
 
@@ -728,6 +731,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
                       setPlanEditArea(item.area || "saude");
                       setPlanEditType(item.task_type || "manutencao");
                       setPlanEditTime(item.scheduled_time?.slice(0, 5) || "");
+                      setPlanEditDesc(item.description || "");
                       setPlanEditStone(!!item.stone_rank);
                       setPlanEditStoneRank(item.stone_rank || 1);
                       setPlanShowMore(false);
@@ -743,7 +747,10 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
                         {["I","II","III"][item.stone_rank - 1]}
                       </span>
                     )}
-                    <span style={{ flex: 1, fontSize: 12, fontWeight: 500, color: done ? "#5a5470" : "#e0d6ff", textDecoration: done ? "line-through" : "none" }}>{item.title}</span>
+                    <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}>
+                      <span style={{ fontSize: 12, fontWeight: 500, color: done ? "#5a5470" : "#e0d6ff", textDecoration: done ? "line-through" : "none" }}>{item.title}</span>
+                      {item.description && !isAgenda && <span style={{ fontSize: 10, color: "#6a657a", lineHeight: 1.3 }}>{item.description}</span>}
+                    </span>
                     {item.scheduled_time && !isAgenda && <span style={{ fontSize: 9, color: "#6a657a", fontFamily: "monospace" }}>{item.scheduled_time.slice(0,5)}</span>}
                   </div>
                 );
@@ -773,6 +780,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
                   setPlanEditArea(task.area || "saude");
                   setPlanEditType(task.task_type || "manutencao");
                   setPlanEditTime(task.scheduled_time?.slice(0, 5) || "");
+                  setPlanEditDesc(task.description || "");
                   setPlanEditStone(!!task.stone_rank);
                   setPlanEditStoneRank(task.stone_rank || 1);
                   setPlanShowMore(false);
@@ -788,7 +796,10 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
                     {["I","II","III"][task.stone_rank - 1]}
                   </span>
                 )}
-                <span style={{ flex: 1, fontSize: 12, fontWeight: 500, color: done ? "#5a5470" : "#e0d6ff", textDecoration: done ? "line-through" : "none" }}>{task.title}</span>
+                <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}>
+                  <span style={{ fontSize: 12, fontWeight: 500, color: done ? "#5a5470" : "#e0d6ff", textDecoration: done ? "line-through" : "none" }}>{task.title}</span>
+                  {task.description && <span style={{ fontSize: 10, color: "#6a657a", lineHeight: 1.3 }}>{task.description}</span>}
+                </span>
                 <button type="button" onClick={(e) => { e.stopPropagation(); assignToToday(task); }}
                   style={{ padding: "3px 8px", borderRadius: 9999, border: "1px solid rgba(167,139,250,0.25)", background: "rgba(124,92,255,0.06)", color: "#A78BFA", fontSize: 9, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
                   {t("plan_hoje")}
@@ -911,10 +922,18 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
               <button type="button" onClick={() => setEditingPlanTask(null)} style={{ background: "none", border: 0, color: "#9e96b5", fontSize: 18, cursor: "pointer" }}>✕</button>
             </div>
 
-            {/* Title */}
-            <input value={planEditTitle} onChange={e => setPlanEditTitle(e.target.value)}
-              placeholder={t("titulo")} autoFocus
-              style={{...inputS, marginBottom: 10, width: "100%", boxSizing: "border-box"}} />
+            {/* Title — quebra em várias linhas para mostrar o texto inteiro */}
+            <AutoTextarea value={planEditTitle} onChange={setPlanEditTitle}
+              placeholder={t("titulo")} maxLength={TASK_TITLE_MAX} autoFocus
+              style={{ marginBottom: 2 }} />
+            <p style={{ margin: "0 0 10px", fontSize: 9, color: planEditTitle.length >= TASK_TITLE_MAX ? "#FF9F43" : "#6a657a", textAlign: "right" }}>
+              {planEditTitle.length}/{TASK_TITLE_MAX}
+            </p>
+
+            {/* Descrição (opcional) */}
+            <textarea value={planEditDesc} onChange={e => setPlanEditDesc(e.target.value)}
+              placeholder={t("plan_descricao_opcional")} rows={3}
+              style={{ ...inputS, marginBottom: 14, resize: "none", minHeight: 72, lineHeight: 1.4 }} />
 
             {/* Day */}
             <label style={{ fontSize: 10, color: "#9e96b5", marginBottom: 4, display: "block" }}>{t("plan_dia")} {planEditDay === -1 && <span style={{ color: "#A78BFA" }}>{t("plan_em_aberto_span")}</span>}</label>
@@ -1066,6 +1085,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
                     task_type: planEditType,
                     scheduled_time: planEditTime || null,
                     stone_rank: planEditStone ? planEditStoneRank : null,
+                    description: planEditDesc.trim() || null,
                   };
                   const res = await fetch(`/api/weekly-plans/tasks/${editingPlanTask.id}`, {
                     method: "PATCH",
@@ -1190,7 +1210,13 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
           style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px 20px", overflow: "hidden" }}>
           <div style={{ width: "100%", maxWidth: 400, maxHeight: "70dvh", overflowY: "auto", WebkitOverflowScrolling: "touch", background: "#151520", borderRadius: 24, padding: 24, border: "1px solid rgba(167,139,250,0.15)" }}>
             <h3 style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 700, color: "#e0d6ff" }}>{t("plan_nova_atividade")}</h3>
-            <input value={newTaskTitle} onChange={e => setNewTaskTitle(e.target.value)} placeholder={t("titulo")} autoFocus style={inputS} />
+            <AutoTextarea value={newTaskTitle} onChange={setNewTaskTitle} placeholder={t("titulo")} maxLength={TASK_TITLE_MAX} autoFocus style={{ marginBottom: 2 }} />
+            <p style={{ margin: "0 0 10px", fontSize: 9, color: newTaskTitle.length >= TASK_TITLE_MAX ? "#FF9F43" : "#6a657a", textAlign: "right" }}>
+              {newTaskTitle.length}/{TASK_TITLE_MAX}
+            </p>
+            <textarea value={newTaskDesc} onChange={e => setNewTaskDesc(e.target.value)}
+              placeholder={t("plan_descricao_opcional")} rows={3}
+              style={{ ...inputS, marginBottom: 14, resize: "none", minHeight: 72, lineHeight: 1.4 }} />
             <p style={{ fontSize: 10, color: "#A78BFA", margin: "12px 0 6px", fontWeight: 600, textTransform: "uppercase", letterSpacing: ".08em" }}>{t("plan_area")}</p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 4 }}>
               {ALL_AREAS.filter(a => a !== "outros").map(a => {
@@ -1298,3 +1324,35 @@ const inputS: React.CSSProperties = {
   background: "#0B0B10", color: "#e0d6ff", fontSize: 14,
   fontFamily: "inherit", outline: "none",
 };
+
+const TASK_TITLE_MAX = 200;
+
+// Textarea que cresce sozinha para mostrar o texto inteiro (sem rolagem vertical)
+function AutoTextarea({ value, onChange, maxLength, placeholder, autoFocus, style }: {
+  value: string;
+  onChange: (v: string) => void;
+  maxLength?: number;
+  placeholder?: string;
+  autoFocus?: boolean;
+  style?: React.CSSProperties;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      rows={1}
+      maxLength={maxLength}
+      placeholder={placeholder}
+      autoFocus={autoFocus}
+      style={{ ...inputS, resize: "none", overflow: "hidden", lineHeight: 1.4, ...style }}
+    />
+  );
+}
