@@ -137,6 +137,34 @@ function handleContentFocus() {
   userTyped = false;
 }
 
+// Posiciona o caret no ponto (x,y) do editor — usado ao focar manualmente (sem
+// scroll). Suporta caretPositionFromPoint (padrão) e caretRangeFromPoint (Safari).
+function placeCaretAtPoint(el: HTMLElement, x: number, y: number) {
+  const sel = window.getSelection();
+  if (!sel) return;
+  const fromPoint = (document as any).caretPositionFromPoint || (document as any).caretRangeFromPoint;
+  const pos = fromPoint ? fromPoint.call(document, x, y) : null;
+  let range: Range;
+  if (pos && (pos.offsetNode || pos.startContainer)) {
+    range = document.createRange();
+    if (pos.offsetNode) range.setStart(pos.offsetNode, pos.offset);
+    else range.setStart(pos.startContainer, pos.startOffset);
+    range.collapse(true);
+    if (!el.contains(range.startContainer)) {
+      // O ponto caiu fora do editor (ex.: padding do wrapper) — vai para o fim.
+      range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(false);
+    }
+  } else {
+    range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+  }
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
 export default function NovoDiarioPage() {
   const router = useRouter();
   const { t } = useTranslation();
@@ -486,6 +514,25 @@ export default function NovoDiarioPage() {
     }
   };
 
+  // Impede o scroll automático do iOS ao tocar no corpo (ele "puxa" o editor pra
+  // cima e esconde o cabeçalho/título). Na primeira interação, cancelamos o foco
+  // nativo do toque e focamos manualmente com preventScroll, posicionando o caret
+  // no ponto tocado. Depois que já está focado, o comportamento nativo segue
+  // (inclusive cliques em foto/link).
+  const handleContentPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = contentRef.current;
+    if (!el || document.activeElement === el) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest?.("[data-photo-url], a")) return;
+    const x = e.clientX;
+    const y = e.clientY;
+    e.preventDefault();
+    requestAnimationFrame(() => {
+      el.focus({ preventScroll: true });
+      placeCaretAtPoint(el, x, y);
+    });
+  };
+
   const handleDownloadPhoto = async (url: string) => {
     try {
       const res = await fetch(url);
@@ -599,6 +646,7 @@ export default function NovoDiarioPage() {
           onInput={handleContentInput}
           onPaste={handlePaste}
           onClick={handleContentClick}
+          onPointerDown={handleContentPointerDown}
           onFocus={handleContentFocus}
           style={{
             outline: "none", fontSize: 15, lineHeight: 1.7, letterSpacing: "-0.005em",
