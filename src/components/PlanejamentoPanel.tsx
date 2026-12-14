@@ -98,7 +98,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
   const [insightLoading, setInsightLoading] = useState(true);
 
   // ── Modo Planejamento ──
-  const [planningMode, setPlanningMode] = useState<"view" | "plan">("plan");
+  const [planningMode, setPlanningMode] = useState<"view" | "plan">("view");
   const [companionLoading, setCompanionLoading] = useState(true);
   const [companionData, setCompanionData] = useState<PlanningCompanionResponse | null>(null);
   const [firstName, setFirstName] = useState("");

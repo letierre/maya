@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useCallback, type CSSProperties } from "react";
 import {
-  Send, Plus, Check, Loader2, Compass, Pencil, Camera,
+  Send, Plus, Check, Loader2, Compass, Pencil, Camera, ChevronDown,
 } from "lucide-react";
 import { MayaAvatar } from "@/components/MayaAvatar";
 import { AREA_CONFIG, AREA_ICON_IMAGES, LIFE_AREAS } from "@/lib/planejamento-constants";
@@ -428,7 +428,7 @@ function StonesTab({
   }, [suggestions]);
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, alignItems: "stretch" }}>
       {[0, 1, 2].map((i) => {
         const rank = i + 1;
         const currentText = stones[i] || null;
@@ -439,7 +439,7 @@ function StonesTab({
           <div key={rank} style={{
             background: "linear-gradient(180deg, #1a1530 0%, rgba(124,92,255,0.06) 100%)",
             borderRadius: 16, border: `1px solid ${STONE_COLORS[i]}22`,
-            padding: 12, display: "flex", flexDirection: "column", minHeight: 152,
+            padding: 12, display: "flex", flexDirection: "column", minHeight: 168,
           }}>
             <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 8 }}>
               <span style={{ fontSize: 15, lineHeight: 1 }}>{STONE_EMOJIS[i]}</span>
@@ -448,84 +448,83 @@ function StonesTab({
               </span>
             </div>
 
-            {currentText ? (
-              // Pedra já salva: fica bloqueada — mostra o que está definido, sem nova sugestão.
-              <>
-                <p style={{ margin: 0, fontSize: 11.5, fontWeight: 600, color: "#e0d6ff", lineHeight: 1.35, flex: 1 }}>
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, paddingBottom: 8 }}>
+              {currentText ? (
+                // Pedra já salva: fica bloqueada — mostra o que está definido, sem nova sugestão.
+                <p style={{ margin: 0, fontSize: 11.5, fontWeight: 600, color: "#e0d6ff", lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", wordBreak: "break-word" }}>
                   {currentText}
                 </p>
-                <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 6 }}>
-                  <span style={{ flex: 1, fontSize: 9, fontWeight: 700, color: STONE_COLORS[i], display: "inline-flex", alignItems: "center", gap: 3 }}>
-                    <Check size={11} /> {t("plc_definida")}
-                  </span>
-                  <button type="button" onClick={() => onEditStone(rank, currentText)} title={t("plan_editar")}
-                    style={{
-                      width: 30, height: 30, flexShrink: 0, borderRadius: 10,
-                      border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
-                      color: "#A78BFA", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-                      fontFamily: "inherit",
-                    }}>
-                    <Pencil size={12} />
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p style={{
-                  margin: 0, fontSize: 11.5, fontWeight: suggestion?.text ? 600 : 400,
-                  color: suggestion?.text ? "#e0d6ff" : "#5a5470", lineHeight: 1.35, flex: 1,
-                  fontStyle: suggestion?.text ? undefined : "italic",
-                }}>
-                  {suggestion?.text || t("plc_nao_definida")}
-                </p>
-
-                {suggestion?.rationale && (
+              ) : (
+                <>
                   <p style={{
-                    margin: "6px 0 0", fontSize: 9, color: "#6a657a", lineHeight: 1.3,
-                    maxHeight: "2.6em", overflow: "hidden",
+                    margin: 0, fontSize: 11.5, fontWeight: suggestion?.text ? 600 : 400,
+                    color: suggestion?.text ? "#e0d6ff" : "#5a5470", lineHeight: 1.35,
+                    fontStyle: suggestion?.text ? undefined : "italic",
+                    display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", wordBreak: "break-word",
                   }}>
-                    {suggestion.rationale}
+                    {suggestion?.text || t("plc_nao_definida")}
                   </p>
-                )}
 
-                {suggestion ? (
-                  <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
-                    <button type="button" onClick={() => onSetStone(rank, suggestion.text)} disabled={isSetting}
-                      style={{
-                        flex: 1, minWidth: 0, padding: "7px 4px", borderRadius: 10, border: 0,
-                        background: isSetting ? "rgba(124,92,255,0.3)" : "rgba(124,92,255,0.14)",
-                        color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: isSetting ? "not-allowed" : "pointer",
-                        fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
-                      }}>
-                      {isSetting ? (
-                        <Loader2 size={10} style={{ animation: "spin 1s linear infinite" }} />
-                      ) : (
-                        <Plus size={10} />
-                      )}
-                      {isSetting ? t("plc_definindo") : t("plc_usar")}
-                    </button>
-                    <button type="button" onClick={() => onEditStone(rank, suggestion.text)} title={t("plan_editar")}
-                      style={{
-                        width: 30, height: 30, flexShrink: 0, borderRadius: 10,
-                        border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
-                        color: "#A78BFA", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-                        fontFamily: "inherit",
-                      }}>
-                      <Pencil size={12} />
-                    </button>
-                  </div>
-                ) : (
-                  <button type="button" onClick={() => onEditStone(rank)}
-                    style={{
-                      marginTop: 8, width: "100%", padding: "7px 4px", borderRadius: 10,
-                      border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
-                      color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: "pointer",
-                      fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
-                    }}>
-                    <Pencil size={11} /> {t("plan_editar")}
-                  </button>
-                )}
-              </>
+                  {suggestion?.rationale && (
+                    <p style={{ margin: "6px 0 0", fontSize: 9, color: "#6a657a", lineHeight: 1.35, wordBreak: "break-word" }}>
+                      {suggestion.rationale}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+
+            {currentText ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ flex: 1, fontSize: 9, fontWeight: 700, color: STONE_COLORS[i], display: "inline-flex", alignItems: "center", gap: 3 }}>
+                  <Check size={11} /> {t("plc_definida")}
+                </span>
+                <button type="button" onClick={() => onEditStone(rank, currentText)} title={t("plan_editar")}
+                  style={{
+                    width: 30, height: 30, flexShrink: 0, borderRadius: 10,
+                    border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
+                    color: "#A78BFA", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                    fontFamily: "inherit",
+                  }}>
+                  <Pencil size={12} />
+                </button>
+              </div>
+            ) : suggestion ? (
+              <div style={{ display: "flex", gap: 6 }}>
+                <button type="button" onClick={() => onSetStone(rank, suggestion.text)} disabled={isSetting}
+                  style={{
+                    flex: 1, minWidth: 0, padding: "7px 4px", borderRadius: 10, border: 0,
+                    background: isSetting ? "rgba(124,92,255,0.3)" : "rgba(124,92,255,0.14)",
+                    color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: isSetting ? "not-allowed" : "pointer",
+                    fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
+                  }}>
+                  {isSetting ? (
+                    <Loader2 size={10} style={{ animation: "spin 1s linear infinite" }} />
+                  ) : (
+                    <Plus size={10} />
+                  )}
+                  {isSetting ? t("plc_definindo") : t("plc_usar")}
+                </button>
+                <button type="button" onClick={() => onEditStone(rank, suggestion.text)} title={t("plan_editar")}
+                  style={{
+                    width: 30, height: 30, flexShrink: 0, borderRadius: 10,
+                    border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
+                    color: "#A78BFA", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                    fontFamily: "inherit",
+                  }}>
+                  <Pencil size={12} />
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => onEditStone(rank)}
+                style={{
+                  width: "100%", padding: "7px 4px", borderRadius: 10,
+                  border: "1px solid rgba(167,139,250,0.2)", background: "rgba(124,92,255,0.06)",
+                  color: "#A78BFA", fontSize: 10, fontWeight: 700, cursor: "pointer",
+                  fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
+                }}>
+                <Pencil size={11} /> {t("plan_editar")}
+              </button>
             )}
           </div>
         );
@@ -581,6 +580,7 @@ function AreasSection({
   const { t } = useTranslation();
   const [customInput, setCustomInput] = useState<Record<string, string>>({});
   const [uploadingArea, setUploadingArea] = useState<string | null>(null);
+  const [collapsedAreas, setCollapsedAreas] = useState<Set<string>>(new Set());
 
   const suggestionMap = useMemo(() => {
     const map: Record<string, AreaSuggestion> = {};
@@ -611,6 +611,14 @@ function AreasSection({
     }
   }, [onUploadAreaPhoto]);
 
+  const toggleCollapse = useCallback((area: string) => {
+    setCollapsedAreas((prev) => {
+      const next = new Set(prev);
+      if (next.has(area)) next.delete(area); else next.add(area);
+      return next;
+    });
+  }, []);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {displayAreas.map((area) => {
@@ -619,156 +627,181 @@ function AreasSection({
         const photo = areaPhotos[area];
         const label = t(AREA_CONFIG[area as keyof typeof AREA_CONFIG]?.labelKey) || area;
         const isUploading = uploadingArea === area;
+        const isCollapsed = collapsedAreas.has(area);
+        const sugCount = suggestion?.suggestedTasks?.length || 0;
 
         return (
           <div key={area} style={{
             background: "#151520", borderRadius: 16,
             border: "1px solid rgba(167,139,250,0.08)", padding: "12px 14px",
           }}>
-            {/* Header: ícone + rótulo + foto da área */}
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-              <AreaIcon area={area} />
-              <span style={{ fontSize: 13, fontWeight: 700, color: "#e0d6ff", flex: 1 }}>
+            {/* Header — sempre visível; clique recolhe/expande */}
+            <div onClick={() => toggleCollapse(area)} style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
+              <AreaIcon area={area} size={20} />
+              <span style={{ fontSize: 13, fontWeight: 700, color: "#e0d6ff", flex: 1, minWidth: 0 }}>
                 {label}
               </span>
-              {photo ? (
-                <div style={{ position: "relative", flexShrink: 0 }}>
-                  <img
-                    src={photoUrl(photo) || undefined}
-                    alt={label}
-                    style={{ width: 42, height: 42, borderRadius: 10, objectFit: "cover", border: "1px solid rgba(167,139,250,0.2)", display: "block" }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => onRemoveAreaPhoto(area)}
-                    title={t("plc_remover_foto")}
-                    style={{
-                      position: "absolute", top: -6, right: -6, width: 16, height: 16,
-                      borderRadius: "50%", border: 0, background: "#FF5C5C", color: "#fff",
-                      fontSize: 9, lineHeight: 1, cursor: "pointer",
-                      display: "flex", alignItems: "center", justifyContent: "center",
+              {isCollapsed && (
+                <span style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                  {existing.length > 0 && (
+                    <span style={{ padding: "2px 8px", borderRadius: 9999, background: "rgba(124,92,255,0.1)", color: "#A78BFA", fontSize: 10, fontWeight: 700, whiteSpace: "nowrap" }}>
+                      {existing.length} {t("plc_tarefas")}
+                    </span>
+                  )}
+                  {sugCount > 0 && (
+                    <span style={{ padding: "2px 8px", borderRadius: 9999, background: "rgba(94,234,212,0.1)", color: "#5EEAD4", fontSize: 10, fontWeight: 700, whiteSpace: "nowrap" }}>
+                      {sugCount} {t("plc_sugestoes")}
+                    </span>
+                  )}
+                </span>
+              )}
+              <ChevronDown size={16} style={{ color: "#6a657a", flexShrink: 0, transform: isCollapsed ? "rotate(-90deg)" : "none", transition: "transform .15s ease" }} />
+            </div>
+
+            {!isCollapsed && (
+              <div style={{ marginTop: 10 }}>
+                {/* Foto da área */}
+                <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+                  {photo ? (
+                    <div style={{ position: "relative", flexShrink: 0 }}>
+                      <img
+                        src={photoUrl(photo) || undefined}
+                        alt={label}
+                        style={{ width: 42, height: 42, borderRadius: 10, objectFit: "cover", border: "1px solid rgba(167,139,250,0.2)", display: "block" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onRemoveAreaPhoto(area)}
+                        title={t("plc_remover_foto")}
+                        style={{
+                          position: "absolute", top: -6, right: -6, width: 16, height: 16,
+                          borderRadius: "50%", border: 0, background: "#FF5C5C", color: "#fff",
+                          fontSize: 9, lineHeight: 1, cursor: "pointer",
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                        }}>
+                        ✕
+                      </button>
+                    </div>
+                  ) : (
+                    <label style={{
+                      display: "inline-flex", alignItems: "center", gap: 5, padding: "6px 10px",
+                      borderRadius: 10, border: "1px dashed rgba(167,139,250,0.25)",
+                      background: "rgba(124,92,255,0.04)", color: "#A78BFA", fontSize: 10, fontWeight: 600,
+                      cursor: "pointer", flexShrink: 0,
                     }}>
-                    ✕
-                  </button>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: "none" }}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] || null;
+                          e.currentTarget.value = "";
+                          handleFile(area, f);
+                        }}
+                      />
+                      {isUploading ? <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} /> : <Camera size={13} />}
+                      {t("plc_adicionar_foto")}
+                    </label>
+                  )}
                 </div>
-              ) : (
-                <label style={{
-                  display: "inline-flex", alignItems: "center", gap: 5, padding: "6px 10px",
-                  borderRadius: 10, border: "1px dashed rgba(167,139,250,0.25)",
-                  background: "rgba(124,92,255,0.04)", color: "#A78BFA", fontSize: 10, fontWeight: 600,
-                  cursor: "pointer", flexShrink: 0,
-                }}>
+
+                {/* O que já está na semana (plano + agenda) */}
+                {existing.length > 0 && (
+                  <div style={{ marginBottom: suggestion ? 10 : 0 }}>
+                    <p style={{ margin: "0 0 4px", fontSize: 9, fontWeight: 700, color: "#6a657a", textTransform: "uppercase", letterSpacing: ".06em" }}>
+                      {t("plc_na_semana")}
+                    </p>
+                    <div style={{ display: "flex", flexDirection: "column" }}>
+                      {existing.map((task) => {
+                        const done = task.status === "concluida";
+                        return (
+                          <div key={task.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0" }}>
+                            <span style={{
+                              width: 6, height: 6, borderRadius: "50%", flexShrink: 0,
+                              background: done ? "#22D18B" : "rgba(167,139,250,0.4)",
+                            }} />
+                            <span style={{ flex: 1, fontSize: 12, color: done ? "#5a5470" : "#c9c2e0", textDecoration: done ? "line-through" : "none" }}>
+                              {task.title}
+                            </span>
+                            {task.kind === "agenda" && <span style={{ fontSize: 9, color: "#6a657a", flexShrink: 0 }}>🗓</span>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Sugestões da Maya */}
+                {suggestion && (suggestion.suggestedTasks?.length > 0) && (
+                  <div>
+                    {suggestion.message && (
+                      <p style={{ margin: "0 0 6px", fontSize: 11, color: "#9e96b5", lineHeight: 1.45 }}>{suggestion.message}</p>
+                    )}
+                    <div style={{ display: "flex", flexDirection: "column" }}>
+                      {suggestion.suggestedTasks.map((st: SuggestedTask, i: number) => {
+                        const key = `${area}:${st.title}`;
+                        const alreadyAdded = addedTasks.has(key);
+                        const isAdding = addingTask === key;
+                        return (
+                          <div key={i} style={{
+                            display: "flex", alignItems: "center", gap: 8, padding: "7px 0",
+                            borderTop: i > 0 ? "1px solid rgba(167,139,250,0.04)" : "none",
+                          }}>
+                            <span style={{
+                              width: 6, height: 6, borderRadius: "50%",
+                              background: st.taskType === "crescimento" ? "#5EEAD4" : "#A78BFA",
+                              flexShrink: 0,
+                            }} />
+                            <span style={{ flex: 1, fontSize: 12, fontWeight: 500, color: "#e0d6ff" }}>
+                              {st.title}
+                            </span>
+                            <button type="button" onClick={() => onAddTask(st.title, area)}
+                              disabled={alreadyAdded || isAdding}
+                              style={{
+                                width: 26, height: 26, borderRadius: "50%", border: 0,
+                                background: alreadyAdded ? "rgba(94,234,212,0.15)" : "rgba(124,92,255,0.12)",
+                                color: alreadyAdded ? "#5EEAD4" : "#A78BFA",
+                                cursor: alreadyAdded ? "default" : "pointer",
+                                display: "flex", alignItems: "center", justifyContent: "center",
+                                flexShrink: 0, transition: "all .15s ease",
+                              }}>
+                              {alreadyAdded ? <Check size={12} /> : isAdding ? (
+                                <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} />
+                              ) : (
+                                <Plus size={12} />
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Nova tarefa própria */}
+                <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
                   <input
-                    type="file"
-                    accept="image/*"
-                    style={{ display: "none" }}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0] || null;
-                      e.currentTarget.value = "";
-                      handleFile(area, f);
+                    value={customInput[area] || ""}
+                    onChange={(e) => setCustomInput((prev) => ({ ...prev, [area]: e.target.value }))}
+                    onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitCustom(area); } }}
+                    placeholder={t("plc_escrever_tarefa")}
+                    style={{
+                      flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: 10,
+                      border: "1px solid rgba(167,139,250,0.15)", background: "#0B0B10",
+                      color: "#e0d6ff", fontSize: 12, fontFamily: "inherit", outline: "none",
                     }}
                   />
-                  {isUploading ? <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} /> : <Camera size={13} />}
-                  {t("plc_adicionar_foto")}
-                </label>
-              )}
-            </div>
-
-            {/* O que já está na semana (plano + agenda) */}
-            {existing.length > 0 && (
-              <div style={{ marginBottom: suggestion ? 10 : 0 }}>
-                <p style={{ margin: "0 0 4px", fontSize: 9, fontWeight: 700, color: "#6a657a", textTransform: "uppercase", letterSpacing: ".06em" }}>
-                  {t("plc_na_semana")}
-                </p>
-                <div style={{ display: "flex", flexDirection: "column" }}>
-                  {existing.map((task) => {
-                    const done = task.status === "concluida";
-                    return (
-                      <div key={task.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0" }}>
-                        <span style={{
-                          width: 6, height: 6, borderRadius: "50%", flexShrink: 0,
-                          background: done ? "#22D18B" : "rgba(167,139,250,0.4)",
-                        }} />
-                        <span style={{ flex: 1, fontSize: 12, color: done ? "#5a5470" : "#c9c2e0", textDecoration: done ? "line-through" : "none" }}>
-                          {task.title}
-                        </span>
-                        {task.kind === "agenda" && <span style={{ fontSize: 9, color: "#6a657a", flexShrink: 0 }}>🗓</span>}
-                      </div>
-                    );
-                  })}
+                  <button type="button" onClick={() => submitCustom(area)} disabled={!(customInput[area] || "").trim()}
+                    style={{
+                      width: 32, height: 32, borderRadius: 10, border: 0, background: "#7C5CFF",
+                      color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                      flexShrink: 0, opacity: (customInput[area] || "").trim() ? 1 : 0.5,
+                    }}>
+                    <Plus size={14} />
+                  </button>
                 </div>
               </div>
             )}
-
-            {/* Sugestões da Maya */}
-            {suggestion && (suggestion.suggestedTasks?.length > 0) && (
-              <div>
-                {suggestion.message && (
-                  <p style={{ margin: "0 0 6px", fontSize: 11, color: "#9e96b5", lineHeight: 1.45 }}>{suggestion.message}</p>
-                )}
-                <div style={{ display: "flex", flexDirection: "column" }}>
-                  {suggestion.suggestedTasks.map((st: SuggestedTask, i: number) => {
-                    const key = `${area}:${st.title}`;
-                    const alreadyAdded = addedTasks.has(key);
-                    const isAdding = addingTask === key;
-                    return (
-                      <div key={i} style={{
-                        display: "flex", alignItems: "center", gap: 8, padding: "7px 0",
-                        borderTop: i > 0 ? "1px solid rgba(167,139,250,0.04)" : "none",
-                      }}>
-                        <span style={{
-                          width: 6, height: 6, borderRadius: "50%",
-                          background: st.taskType === "crescimento" ? "#5EEAD4" : "#A78BFA",
-                          flexShrink: 0,
-                        }} />
-                        <span style={{ flex: 1, fontSize: 12, fontWeight: 500, color: "#e0d6ff" }}>
-                          {st.title}
-                        </span>
-                        <button type="button" onClick={() => onAddTask(st.title, area)}
-                          disabled={alreadyAdded || isAdding}
-                          style={{
-                            width: 26, height: 26, borderRadius: "50%", border: 0,
-                            background: alreadyAdded ? "rgba(94,234,212,0.15)" : "rgba(124,92,255,0.12)",
-                            color: alreadyAdded ? "#5EEAD4" : "#A78BFA",
-                            cursor: alreadyAdded ? "default" : "pointer",
-                            display: "flex", alignItems: "center", justifyContent: "center",
-                            flexShrink: 0, transition: "all .15s ease",
-                          }}>
-                          {alreadyAdded ? <Check size={12} /> : isAdding ? (
-                            <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} />
-                          ) : (
-                            <Plus size={12} />
-                          )}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Nova tarefa própria */}
-            <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-              <input
-                value={customInput[area] || ""}
-                onChange={(e) => setCustomInput((prev) => ({ ...prev, [area]: e.target.value }))}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitCustom(area); } }}
-                placeholder={t("plc_escrever_tarefa")}
-                style={{
-                  flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: 10,
-                  border: "1px solid rgba(167,139,250,0.15)", background: "#0B0B10",
-                  color: "#e0d6ff", fontSize: 12, fontFamily: "inherit", outline: "none",
-                }}
-              />
-              <button type="button" onClick={() => submitCustom(area)} disabled={!(customInput[area] || "").trim()}
-                style={{
-                  width: 32, height: 32, borderRadius: 10, border: 0, background: "#7C5CFF",
-                  color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-                  flexShrink: 0, opacity: (customInput[area] || "").trim() ? 1 : 0.5,
-                }}>
-                <Plus size={14} />
-              </button>
-            </div>
           </div>
         );
       })}
