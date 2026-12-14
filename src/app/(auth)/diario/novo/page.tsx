@@ -127,46 +127,14 @@ function scheduleKeepCaretAboveKeyboard() {
   keepCaretRaf = requestAnimationFrame(keepCaretAboveKeyboard);
 }
 
-// Retorna o contêiner rolável mais próximo (a página rola dentro de <main>,
-// já que o body é overflow:hidden), com fallback para o elemento raiz.
-function getScrollParent(el: HTMLElement | null): Element {
-  let node: HTMLElement | null = el?.parentElement ?? null;
-  while (node) {
-    const oy = getComputedStyle(node).overflowY;
-    if ((oy === "auto" || oy === "scroll") && node.scrollHeight > node.clientHeight) return node;
-    node = node.parentElement;
-  }
-  return document.scrollingElement || document.documentElement;
-}
-
-// O iOS "puxa" a página ao focar um editor (o teclado abre e o navegador rola
-// sozinho para posicionar o cursor). Mantém o corpo parado ao tocar: captura a
-// posição do contêiner rolável (e do documento) e a restaura/prende durante a
-// animação do teclado. Solta quando o usuário começa a digitar (a rolagem passa
-// a ser a de manter o cursor visível).
-function handleContentFocus(e: React.FocusEvent<HTMLDivElement>) {
+// O app usa `interactive-widget: resizes-content` (src/app/layout.tsx): quando o
+// teclado abre, o viewport de layout encolhe e o conteúdo já fica acima do teclado
+// — o iOS não precisa rolar a página para revelar o cursor ao focar. O antigo
+// "pin" que restaurava scrollTop durante o foco brigava com esse resize e causava
+// o "vai e vem" vertical ao tocar no corpo depois do título. Por isso, ao focar,
+// deixamos o browser cuidar da rolagem sozinho.
+function handleContentFocus() {
   userTyped = false;
-  // Teclado já aberto (foco movendo entre editores, ex.: título → corpo): não
-  // prende a página — deixa o iOS rolar naturalmente para revelar o cursor. O pin
-  // abaixo só faz sentido na ABERTURA do teclado (primeiro foco).
-  const vv = window.visualViewport;
-  if (vv && window.innerHeight - vv.height >= 60) return;
-  const scroller = getScrollParent(e.currentTarget);
-  const yDoc = window.scrollY;
-  const yEl = scroller.scrollTop;
-  const pin = () => {
-    if (userTyped) return;
-    if (Math.abs(scroller.scrollTop - yEl) > 0.5) scroller.scrollTop = yEl;
-    if (Math.abs(window.scrollY - yDoc) > 0.5) window.scrollTo(0, yDoc);
-  };
-  pin();
-  scroller.addEventListener("scroll", pin, { passive: true });
-  window.addEventListener("scroll", pin, { passive: true });
-  window.setTimeout(() => {
-    pin();
-    scroller.removeEventListener("scroll", pin);
-    window.removeEventListener("scroll", pin);
-  }, 450);
 }
 
 export default function NovoDiarioPage() {
