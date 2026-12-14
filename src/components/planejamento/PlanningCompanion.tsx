@@ -451,7 +451,7 @@ function StonesTab({
             <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, paddingBottom: 8 }}>
               {currentText ? (
                 // Pedra já salva: fica bloqueada — mostra o que está definido, sem nova sugestão.
-                <p style={{ margin: 0, fontSize: 11.5, fontWeight: 600, color: "#e0d6ff", lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", wordBreak: "break-word" }}>
+                <p style={{ margin: 0, fontSize: 11.5, fontWeight: 600, color: "#e0d6ff", lineHeight: 1.35, wordBreak: "break-word" }}>
                   {currentText}
                 </p>
               ) : (
@@ -460,7 +460,7 @@ function StonesTab({
                     margin: 0, fontSize: 11.5, fontWeight: suggestion?.text ? 600 : 400,
                     color: suggestion?.text ? "#e0d6ff" : "#5a5470", lineHeight: 1.35,
                     fontStyle: suggestion?.text ? undefined : "italic",
-                    display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", wordBreak: "break-word",
+                    wordBreak: "break-word",
                   }}>
                     {suggestion?.text || t("plc_nao_definida")}
                   </p>
