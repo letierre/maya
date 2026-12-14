@@ -146,6 +146,11 @@ function getScrollParent(el: HTMLElement | null): Element {
 // a ser a de manter o cursor visível).
 function handleContentFocus(e: React.FocusEvent<HTMLDivElement>) {
   userTyped = false;
+  // Teclado já aberto (foco movendo entre editores, ex.: título → corpo): não
+  // prende a página — deixa o iOS rolar naturalmente para revelar o cursor. O pin
+  // abaixo só faz sentido na ABERTURA do teclado (primeiro foco).
+  const vv = window.visualViewport;
+  if (vv && window.innerHeight - vv.height >= 60) return;
   const scroller = getScrollParent(e.currentTarget);
   const yDoc = window.scrollY;
   const yEl = scroller.scrollTop;
@@ -599,7 +604,7 @@ export default function NovoDiarioPage() {
           </button>
           {moodOpen && (
             <div style={{
-              position: "absolute", top: 44, right: 0, borderRadius: 16, padding: "6px 4px",
+              position: "absolute", top: 44, right: 0, zIndex: 50, borderRadius: 16, padding: "6px 4px",
               display: "flex", gap: 2, background: "#1a1530",
               border: "1px solid rgba(167,139,250,0.25)", boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
             }}>
