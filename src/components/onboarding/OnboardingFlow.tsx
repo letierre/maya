@@ -950,6 +950,12 @@ export default function OnboardingFlow() {
 
     if (!res.ok) throw new Error("save");
 
+    // Inicia o trial freemium (7 dias sem cartão). No-op se o usuário já tiver
+    // assinatura (veio pago do quiz/Kiwify). Lê a UTM recém-gravada acima pelo
+    // /api/preferences para disparar o user.created (trial) na Oryen.
+    const trialRes = await fetch("/api/subscription/trial", { method: "POST" });
+    if (!trialRes.ok) throw new Error("trial");
+
     setLanguage(lang as Lang);
     invalidateFetchCache("/api/check-ins");
     router.push("/dashboard");
