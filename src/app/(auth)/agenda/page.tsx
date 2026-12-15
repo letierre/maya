@@ -689,10 +689,14 @@ function AgendaPage() {
     return tarefasSemHorario.filter(t => t.status !== "concluida").length + planPending;
   }, [tarefasSemHorario, dayPlanTasks]);
 
-  // Auto-collapse the task strip when there are no pending tasks
+  // Total de tarefas do dia (pendentes + concluídas) — a faixa só recolhe
+  // quando não há NADA no dia; concluídas continuam visíveis com risco.
+  const totalDayTasks = tarefasSemHorario.length + dayPlanTasks.length;
+
+  // Auto-collapse the task strip only when there are no tasks at all
   useEffect(() => {
-    if (totalPendingTasks === 0) setTasksOpen(false);
-  }, [totalPendingTasks]);
+    if (totalDayTasks === 0) setTasksOpen(false);
+  }, [totalDayTasks]);
 
   // Map weekly plan tasks with scheduled_time into agenda-like items for the timeline
   const planTasksAsAgenda = useMemo(() => {
@@ -1128,7 +1132,7 @@ function AgendaPage() {
             }}>
                 <button type="button" onClick={() => {
                   // Only allow toggling open when there are tasks
-                  if (totalPendingTasks > 0 || tasksOpen) setTasksOpen(!tasksOpen);
+                  if (totalDayTasks > 0 || tasksOpen) setTasksOpen(!tasksOpen);
                 }} style={{
                   width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between",
                   padding: "10px 14px", background: "none", border: 0, cursor: "pointer",
