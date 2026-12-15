@@ -434,7 +434,7 @@ export function LifeWheel({ done, totals, emojis, weekLabel, stones }: LifeWheel
       style={{
         background: `
           radial-gradient(ellipse 60% 40% at 50% 30%, rgba(124,92,255,0.08) 0%, transparent 60%),
-          radial-gradient(ellipse 40% 30% at 80% 70%, rgba(94,234,212,0.05) 0%, transparent 60%),
+          radial-gradient(ellipse 40% 30% at 80% 70%, rgba(167,139,250,0.06) 0%, transparent 60%),
           linear-gradient(180deg, #181825 0%, #12121c 100%)
         `,
         borderRadius: 28,
@@ -515,9 +515,9 @@ export function LifeWheel({ done, totals, emojis, weekLabel, stones }: LifeWheel
         <svg ref={svgRef} viewBox="0 0 320 320" style={{ width: "100%", maxWidth: 300 }}>
           <defs>
             <linearGradient id="lwDoneFill" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="rgba(124,92,255,0.3)" />
-              <stop offset="50%" stopColor="rgba(94,234,212,0.18)" />
-              <stop offset="100%" stopColor="rgba(245,158,11,0.22)" />
+              <stop offset="0%" stopColor="rgba(124,92,255,0.42)" />
+              <stop offset="55%" stopColor="rgba(167,139,250,0.30)" />
+              <stop offset="100%" stopColor="rgba(236,72,153,0.20)" />
             </linearGradient>
             <filter id="lwGlow" x="-40%" y="-40%" width="180%" height="180%">
               <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
