@@ -17,6 +17,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useTranslation } from "@/lib/useTranslation";
 import { captureAttribution, getAttribution } from "@/lib/attribution";
 import { MayaAvatar } from "@/components/MayaAvatar";
+import { Eye, EyeOff } from "lucide-react";
 
 const P = "#7C5CFF";
 const PB = "1px solid oklch(0.5 0.12 270 / .15)";
@@ -109,6 +110,7 @@ function CadastroForm() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [numberComplete, setNumberComplete] = useState(false);
@@ -239,15 +241,42 @@ function CadastroForm() {
           </div>
           <div>
             <label style={labelStyle}>{t("lg_senha")}</label>
-            <input
-              type="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="new-password"
-              required
-              style={inputStyle}
-            />
+            <div style={{ position: "relative" }}>
+              <input
+                type={showPassword ? "text" : "password"}
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+                style={{ ...inputStyle, paddingRight: 44 }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((s) => !s)}
+                aria-label={showPassword ? t("cd_esconder_senha") : t("cd_ver_senha")}
+                style={{
+                  position: "absolute",
+                  right: 6,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  width: 32,
+                  height: 32,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  border: 0,
+                  background: "transparent",
+                  color: "var(--muted-foreground)",
+                  cursor: "pointer",
+                }}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           </div>
           <p style={{ margin: "-4px 2px 0", fontSize: 11.5, color: "var(--muted-foreground)" }}>
             {t("cd_min_6")}
