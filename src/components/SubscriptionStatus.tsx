@@ -191,10 +191,10 @@ export function PlanCard() {
     title = t("ss_teste_gratis");
     const left = daysLeft(sub.trialEndsAt ?? "");
     detail = sub.trialEndsAt
-      ? `${left} ${t(left === 1 ? "ss_dia_restante" : "ss_dias_restantes")} · ${t("ss_sem_cartao")}`
+      ? `${left} ${t(left === 1 ? "ss_dia_restante" : "ss_dias_restantes")} · ${t("ss_cobranca_fim_teste")}`
       : t("ss_em_andamento");
-    actionLabel = t("ss_assinar_agora");
-    onAction = () => router.push("/assinar");
+    actionLabel = t("ss_gerenciar");
+    onAction = openPortal;
   } else if (sub.status === "active") {
     emoji = "💜";
     title = planLabel ? t("ss_plano_ativo", { label: planLabel }) : t("ss_assinatura_ativa");
