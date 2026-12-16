@@ -1,16 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import type { CSSProperties } from "react";
+import { loadStripe } from "@stripe/stripe-js";
+import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
 import { createClient } from "@/lib/supabase/client";
 import { useTranslation } from "@/lib/useTranslation";
-import { captureAttribution } from "@/lib/attribution";
+import { captureAttribution, getAttribution } from "@/lib/attribution";
 
 const P = "#7C5CFF";
 const PB = "1px solid oklch(0.5 0.12 270 / .15)";
 
-const pageWrap: React.CSSProperties = {
+const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+const stripePromise = pk ? loadStripe(pk) : null;
+
+const pageWrap: CSSProperties = {
   minHeight: "100dvh",
   display: "flex",
   alignItems: "center",
@@ -20,7 +26,7 @@ const pageWrap: React.CSSProperties = {
   fontFamily: "var(--font-sans)",
 };
 
-const cardStyle: React.CSSProperties = {
+const cardStyle: CSSProperties = {
   background: "oklch(0.16 0.012 270 / .85)",
   backdropFilter: "blur(12px)",
   borderRadius: 24,
@@ -30,7 +36,7 @@ const cardStyle: React.CSSProperties = {
   maxWidth: 420,
 };
 
-const inputStyle: React.CSSProperties = {
+const inputStyle: CSSProperties = {
   width: "100%",
   height: 44,
   borderRadius: 11,
@@ -44,7 +50,7 @@ const inputStyle: React.CSSProperties = {
   boxSizing: "border-box",
 };
 
-const btnPrimary: React.CSSProperties = {
+const btnPrimary: CSSProperties = {
   width: "100%",
   height: 48,
   borderRadius: 13,
@@ -58,31 +64,69 @@ const btnPrimary: React.CSSProperties = {
   transition: "opacity .15s",
 };
 
-// Cadastro freemium: cria a conta (email confirmado) e entra direto — sem OTP.
-// O trial de 7 dias começa no fim do onboarding.
-export default function CadastroPage() {
+const cardElementStyle = {
+  base: {
+    color: "#e0d6ff",
+    fontFamily: "'Inter', -apple-system, sans-serif",
+    fontSize: "14px",
+    "::placeholder": { color: "#8a80a8" },
+  },
+  invalid: { color: "#f87171" },
+};
+
+function CadastroForm() {
+  const stripe = useStripe();
+  const elements = useElements();
   const router = useRouter();
+  const params = useSearchParams();
   const { t } = useTranslation();
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [cardComplete, setCardComplete] = useState(false);
 
-  // Captura UTM/click caso chegue direto no /cadastro (sem passar na landing).
+  const plan = params.get("plan") === "annual" ? "annual" : "monthly";
+
+  // Captura UTM/click caso chegue direto no /cadastro (sem passar pela landing).
   useEffect(() => {
     captureAttribution();
   }, []);
 
-  const handleCadastro = async (e: React.FormEvent) => {
+  const accountReady = name.trim() !== "" && email.trim() !== "" && password.length >= 6;
+  const canSubmit = accountReady && cardComplete && !loading;
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!stripe || !elements) return;
     setLoading(true);
     setError("");
 
+    const cardElement = elements.getElement(CardElement);
+    if (!cardElement) {
+      setError(t("lg_erro_generico"));
+      setLoading(false);
+      return;
+    }
+
+    // Tokeniza o cartão direto na Stripe (o número nunca passa pelo nosso servidor).
+    const { error: pmError, paymentMethod } = await stripe.createPaymentMethod({
+      type: "card",
+      card: cardElement,
+    });
+    if (pmError || !paymentMethod) {
+      setError(pmError?.message ?? t("lg_erro_generico"));
+      setLoading(false);
+      return;
+    }
+
+    const utm = getAttribution();
     const res = await fetch("/api/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, email, password }),
+      body: JSON.stringify({ name, email, password, payment_method_id: paymentMethod.id, plan, utm }),
     });
     const json = await res.json();
 
@@ -92,13 +136,15 @@ export default function CadastroPage() {
           ? t("otp_email_existe")
           : json.error === "weak_password"
           ? t("cd_min_6")
+          : json.error === "invalid_email"
+          ? t("lg_erro_generico")
           : json.error ?? t("lg_erro_generico")
       );
       setLoading(false);
       return;
     }
 
-    // Conta criada (email já confirmado) — auto-login e segue pro onboarding.
+    // Conta criada + assinatura em trial — auto-login e segue pro onboarding.
     const supabase = createClient();
     const { error: loginError } = await supabase.auth.signInWithPassword({ email, password });
     if (loginError) {
@@ -112,7 +158,7 @@ export default function CadastroPage() {
   return (
     <div style={pageWrap}>
       <div style={cardStyle}>
-        <div style={{ textAlign: "center", marginBottom: 22 }}>
+        <div style={{ textAlign: "center", marginBottom: 20 }}>
           <div style={{ fontSize: 42, marginBottom: 10 }}>🌱</div>
           <h1 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 800, letterSpacing: "-0.025em", color: "var(--foreground)" }}>
             {t("cd_criar_conta_titulo")}
@@ -120,9 +166,12 @@ export default function CadastroPage() {
           <p style={{ margin: 0, fontSize: 13.5, color: "var(--muted-foreground)", lineHeight: 1.5 }}>
             {t("cd_subtitulo")}
           </p>
+          <p style={{ margin: "10px 0 0", fontSize: 12.5, color: P, fontWeight: 700 }}>
+            {t("lp_7_dias")}
+          </p>
         </div>
 
-        <form onSubmit={handleCadastro} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <input
             type="text"
             placeholder={t("cd_nome")}
@@ -154,15 +203,39 @@ export default function CadastroPage() {
             {t("cd_min_6")}
           </p>
 
+          {accountReady && (
+            <>
+              <div style={{
+                border: PB,
+                borderRadius: 11,
+                padding: "12px 14px",
+                background: "oklch(0.14 0.012 270)",
+                minHeight: 44,
+                display: "flex",
+                alignItems: "center",
+              }}>
+                <CardElement
+                  options={{ style: cardElementStyle, hidePostalCode: true }}
+                  onChange={(e) => setCardComplete(e.complete)}
+                />
+              </div>
+              <p style={{ margin: "-4px 2px 0", fontSize: 11.5, color: "var(--muted-foreground)", lineHeight: 1.5 }}>
+                🔒 Seu cartão é validado agora, mas a cobrança só acontece depois dos 7 dias grátis.
+              </p>
+            </>
+          )}
+
           {error && (
             <p style={{ margin: 0, fontSize: 13, color: "oklch(.5 .15 15)", background: "oklch(.55 .1 15 / .1)", padding: "10px 14px", borderRadius: 10 }}>
               {error}
             </p>
           )}
 
-          <button type="submit" disabled={loading} style={{ ...btnPrimary, opacity: loading ? 0.6 : 1, marginTop: 4 }}>
-            {loading ? t("cd_criando") : t("cd_criar_conta_gratis")}
-          </button>
+          {accountReady && (
+            <button type="submit" disabled={!canSubmit} style={{ ...btnPrimary, opacity: canSubmit ? 1 : 0.6, marginTop: 4 }}>
+              {loading ? t("cd_criando") : t("cd_criar_conta_gratis")}
+            </button>
+          )}
 
           <p style={{ margin: 0, textAlign: "center", fontSize: 13, color: "var(--muted-foreground)" }}>
             {t("cd_ja_tem_conta")}{" "}
@@ -173,5 +246,26 @@ export default function CadastroPage() {
         </form>
       </div>
     </div>
+  );
+}
+
+export default function CadastroPage() {
+  if (!stripePromise) {
+    return (
+      <div style={pageWrap}>
+        <div style={{ ...cardStyle, textAlign: "center" }}>
+          <p style={{ margin: 0, color: "var(--muted-foreground)", fontSize: 14 }}>
+            Pagamento em configuração. Volte em instantes.
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <Elements stripe={stripePromise} options={{ appearance: { theme: "night" } }}>
+      <Suspense fallback={null}>
+        <CadastroForm />
+      </Suspense>
+    </Elements>
   );
 }

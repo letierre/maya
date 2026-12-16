@@ -305,11 +305,13 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        // Recuperação: pagamento voltou a passar (past_due → active) → etapa "active".
+        // Transições para "active": recuperação de cobrança (past_due → active) OU
+        // fim do trial com cobrança (trialing → active). Ambas levam o lead à etapa
+        // "active" com plan_status "paid".
         if (
           event.type === "customer.subscription.updated" &&
           sub.status === "active" &&
-          prevStatus === "past_due"
+          (prevStatus === "past_due" || prevStatus === "trialing")
         ) {
           sendOryenEvent("subscription.activated", {
             ...base,

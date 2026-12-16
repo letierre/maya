@@ -170,7 +170,7 @@ function LoginForm() {
 
         <p style={{ margin: 0, textAlign: "center", fontSize: 13, color: "var(--muted-foreground)" }}>
           {t("lg_nao_tem_conta")}{" "}
-          <a href="/inicio" style={{ color: P, fontWeight: 700, textDecoration: "none" }}>
+          <a href="/cadastro" style={{ color: P, fontWeight: 700, textDecoration: "none" }}>
             {t("lg_criar_conta")}
           </a>
         </p>

@@ -54,7 +54,6 @@ export async function proxy(request: NextRequest) {
   // Landing, callback de autenticação e pós-checkout sempre liberados (sem custo de rede)
   if (
     pathname === "/" ||
-    pathname === "/inicio" ||
     pathname === "/cadastro" ||
     pathname === "/esqueci-senha" ||
     pathname === "/nova-senha" ||
