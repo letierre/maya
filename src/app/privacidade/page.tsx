@@ -1,22 +1,34 @@
+import Link from "next/link";
 import type { CSSProperties } from "react";
 
 const page: CSSProperties = {
-  minHeight: "100dvh",
+  height: "100dvh",
+  overflowY: "auto",
   background: "oklch(0.12 0.012 270)",
   color: "var(--foreground)",
   fontFamily: "var(--font-sans)",
-  padding: "32px 20px 60px",
-  display: "flex",
-  justifyContent: "center",
+  padding: "24px 20px 60px",
 };
 
 const card: CSSProperties = {
   width: "100%",
   maxWidth: 640,
+  margin: "0 auto",
   background: "oklch(0.16 0.012 270 / .85)",
   border: "1px solid oklch(0.5 0.12 270 / .15)",
   borderRadius: 24,
   padding: "32px 28px",
+};
+
+const back: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  color: "#A78BFA",
+  fontSize: 14,
+  fontWeight: 700,
+  textDecoration: "none",
+  marginBottom: 16,
 };
 
 const h1: CSSProperties = { margin: "0 0 4px", fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em" };
@@ -28,6 +40,7 @@ export default function PrivacidadePage() {
   return (
     <div style={page}>
       <div style={card}>
+        <Link href="/cadastro" style={back}>← Voltar</Link>
         <h1 style={h1}>Política de Privacidade</h1>
         <p style={meta}>Última atualização: dezembro de 2026</p>
 
