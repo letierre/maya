@@ -5,7 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { loadStripe } from "@stripe/stripe-js";
-import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
+import {
+  Elements,
+  CardNumberElement,
+  CardExpiryElement,
+  CardCvcElement,
+  useStripe,
+  useElements,
+} from "@stripe/react-stripe-js";
 import { createClient } from "@/lib/supabase/client";
 import { useTranslation } from "@/lib/useTranslation";
 import { captureAttribution, getAttribution } from "@/lib/attribution";
@@ -37,6 +44,16 @@ const cardStyle: CSSProperties = {
   maxWidth: 420,
 };
 
+const labelStyle: CSSProperties = {
+  display: "block",
+  fontSize: 12,
+  fontWeight: 700,
+  marginBottom: 6,
+  textTransform: "uppercase",
+  letterSpacing: ".05em",
+  color: "var(--muted-foreground)",
+};
+
 const inputStyle: CSSProperties = {
   width: "100%",
   height: 44,
@@ -49,6 +66,13 @@ const inputStyle: CSSProperties = {
   color: "var(--foreground)",
   outline: "none",
   boxSizing: "border-box",
+};
+
+const stripeField: CSSProperties = {
+  borderRadius: 11,
+  border: PB,
+  background: "oklch(0.14 0.012 270)",
+  padding: "13px 14px",
 };
 
 const btnPrimary: CSSProperties = {
@@ -87,7 +111,9 @@ function CadastroForm() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [cardComplete, setCardComplete] = useState(false);
+  const [numberComplete, setNumberComplete] = useState(false);
+  const [expiryComplete, setExpiryComplete] = useState(false);
+  const [cvcComplete, setCvcComplete] = useState(false);
 
   const plan = params.get("plan") === "annual" ? "annual" : "monthly";
 
@@ -97,6 +123,7 @@ function CadastroForm() {
   }, []);
 
   const accountReady = name.trim() !== "" && email.trim() !== "" && password.length >= 6;
+  const cardComplete = numberComplete && expiryComplete && cvcComplete;
   const canSubmit = accountReady && cardComplete && !loading;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -105,17 +132,17 @@ function CadastroForm() {
     setLoading(true);
     setError("");
 
-    const cardElement = elements.getElement(CardElement);
-    if (!cardElement) {
+    // Tokeniza número + validade + CVC direto na Stripe (nunca passam pelo servidor).
+    const cardNumber = elements.getElement(CardNumberElement);
+    if (!cardNumber) {
       setError(t("lg_erro_generico"));
       setLoading(false);
       return;
     }
 
-    // Tokeniza o cartão direto na Stripe (o número nunca passa pelo nosso servidor).
     const { error: pmError, paymentMethod } = await stripe.createPaymentMethod({
       type: "card",
-      card: cardElement,
+      card: cardNumber,
     });
     if (pmError || !paymentMethod) {
       setError(pmError?.message ?? t("lg_erro_generico"));
@@ -186,55 +213,79 @@ function CadastroForm() {
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <input
-            type="text"
-            placeholder={t("cd_nome")}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoComplete="name"
-            style={inputStyle}
-          />
-          <input
-            type="email"
-            placeholder={t("lg_email")}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-            required
-            autoFocus
-            style={inputStyle}
-          />
-          <input
-            type="password"
-            placeholder={t("lg_senha")}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="new-password"
-            required
-            style={inputStyle}
-          />
+          <div>
+            <label style={labelStyle}>{t("cd_nome")}</label>
+            <input
+              type="text"
+              placeholder={t("cd_nome_placeholder")}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
+              style={inputStyle}
+            />
+          </div>
+          <div>
+            <label style={labelStyle}>{t("lg_email")}</label>
+            <input
+              type="email"
+              placeholder="seu@email.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              required
+              autoFocus
+              style={inputStyle}
+            />
+          </div>
+          <div>
+            <label style={labelStyle}>{t("lg_senha")}</label>
+            <input
+              type="password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              required
+              style={inputStyle}
+            />
+          </div>
           <p style={{ margin: "-4px 2px 0", fontSize: 11.5, color: "var(--muted-foreground)" }}>
             {t("cd_min_6")}
           </p>
 
           {accountReady && (
             <>
-              <div style={{
-                border: PB,
-                borderRadius: 11,
-                padding: "12px 14px",
-                background: "oklch(0.14 0.012 270)",
-                minHeight: 44,
-                display: "flex",
-                alignItems: "center",
-              }}>
-                <CardElement
-                  options={{ style: cardElementStyle, hidePostalCode: true }}
-                  onChange={(e) => setCardComplete(e.complete)}
-                />
+              <div>
+                <label style={labelStyle}>{t("cd_cartao_numero")}</label>
+                <div style={stripeField}>
+                  <CardNumberElement
+                    options={{ style: cardElementStyle }}
+                    onChange={(e) => setNumberComplete(e.complete)}
+                  />
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <div style={{ flex: 1 }}>
+                  <label style={labelStyle}>{t("cd_cartao_validade")}</label>
+                  <div style={stripeField}>
+                    <CardExpiryElement
+                      options={{ style: cardElementStyle }}
+                      onChange={(e) => setExpiryComplete(e.complete)}
+                    />
+                  </div>
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={labelStyle}>{t("cd_cartao_cvc")}</label>
+                  <div style={stripeField}>
+                    <CardCvcElement
+                      options={{ style: cardElementStyle }}
+                      onChange={(e) => setCvcComplete(e.complete)}
+                    />
+                  </div>
+                </div>
               </div>
               <p style={{ margin: "-4px 2px 0", fontSize: 11.5, color: "var(--muted-foreground)", lineHeight: 1.5 }}>
-                🔒 Seu cartão é validado agora, mas a cobrança só acontece depois dos 7 dias grátis.
+                🔒 {t("cd_cartao_nota")}
               </p>
             </>
           )}
