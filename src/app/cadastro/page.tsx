@@ -288,7 +288,7 @@ function CadastroForm() {
                 <label style={labelStyle}>{t("cd_cartao_numero")}</label>
                 <div style={stripeField}>
                   <CardNumberElement
-                    options={{ style: cardElementStyle }}
+                    options={{ style: cardElementStyle, disableLink: true }}
                     onChange={(e) => setNumberComplete(e.complete)}
                   />
                 </div>
