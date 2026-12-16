@@ -55,6 +55,8 @@ export async function proxy(request: NextRequest) {
   if (
     pathname === "/" ||
     pathname === "/cadastro" ||
+    pathname === "/termos" ||
+    pathname === "/privacidade" ||
     pathname === "/esqueci-senha" ||
     pathname === "/nova-senha" ||
     pathname.startsWith("/auth/") ||

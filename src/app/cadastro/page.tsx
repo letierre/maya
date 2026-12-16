@@ -9,6 +9,7 @@ import { Elements, CardElement, useStripe, useElements } from "@stripe/react-str
 import { createClient } from "@/lib/supabase/client";
 import { useTranslation } from "@/lib/useTranslation";
 import { captureAttribution, getAttribution } from "@/lib/attribution";
+import { MayaAvatar } from "@/components/MayaAvatar";
 
 const P = "#7C5CFF";
 const PB = "1px solid oklch(0.5 0.12 270 / .15)";
@@ -159,16 +160,29 @@ function CadastroForm() {
     <div style={pageWrap}>
       <div style={cardStyle}>
         <div style={{ textAlign: "center", marginBottom: 20 }}>
-          <div style={{ fontSize: 42, marginBottom: 10 }}>🌱</div>
-          <h1 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 800, letterSpacing: "-0.025em", color: "var(--foreground)" }}>
-            {t("cd_criar_conta_titulo")}
+          <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
+            <MayaAvatar state="idle" size={64} />
+          </div>
+          <h1 style={{
+            margin: "0 0 4px", fontSize: 30, fontWeight: 800, letterSpacing: "-0.02em", lineHeight: 1.1,
+            background: "linear-gradient(135deg, #C4B5FD 0%, #A78BFA 50%, #7C5CFF 100%)",
+            WebkitBackgroundClip: "text", backgroundClip: "text",
+            WebkitTextFillColor: "transparent", color: "transparent",
+          }}>
+            Maya
           </h1>
-          <p style={{ margin: 0, fontSize: 13.5, color: "var(--muted-foreground)", lineHeight: 1.5 }}>
+          <p style={{ margin: "0 0 12px", fontSize: 13.5, color: "var(--muted-foreground)", lineHeight: 1.5 }}>
             {t("cd_subtitulo")}
           </p>
-          <p style={{ margin: "10px 0 0", fontSize: 12.5, color: P, fontWeight: 700 }}>
-            {t("lp_7_dias")}
-          </p>
+          <div style={{
+            display: "inline-flex", alignItems: "center", gap: 6,
+            padding: "6px 14px", borderRadius: 9999,
+            background: "oklch(0.5 0.12 270 / .14)",
+            border: "1px solid oklch(0.5 0.12 270 / .35)",
+            fontSize: 13, fontWeight: 700, color: "#C4B5FD",
+          }}>
+            <span aria-hidden>🎁</span> {t("cd_7_dias_gratis")}
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -244,6 +258,15 @@ function CadastroForm() {
             </Link>
           </p>
         </form>
+
+        <div style={{ marginTop: 20, textAlign: "center", fontSize: 12, color: "var(--muted-foreground)", lineHeight: 1.7 }}>
+          <p style={{ margin: 0 }}>
+            <Link href="/termos" style={{ color: "var(--muted-foreground)", textDecoration: "underline" }}>{t("cd_termos")}</Link>
+            {" · "}
+            <Link href="/privacidade" style={{ color: "var(--muted-foreground)", textDecoration: "underline" }}>{t("cd_privacidade")}</Link>
+          </p>
+          <p style={{ margin: "4px 0 0" }}>📱 {t("cd_app_note")}</p>
+        </div>
       </div>
     </div>
   );
