@@ -56,11 +56,13 @@ export default function RootLayout({
             do globals.css (Tailwind + variáveis de tema em :root) não carregarem
             — falha de rede no Wi-Fi ou 404 transitório no CDN — a tela renderiza
             "pelada" (fonte serifada, cor/layout sumidos, faixa de degradê do iOS
-            no topo). O browser NÃO re-tenta stylesheet que falhou; este script
-            faz polling da variável --maya-primary (independe do evento `load`,
-            que não dispara quando um pedido fica pendurado) e, se o CSS não
-            aplicar em ~6s, recarrega com cache-busting até 3x por sessão — o
-            mesmo efeito de o usuário navegar para outra tela manualmente. */}
+            no topo). O browser NÃO re-tenta stylesheet que falhou, e o CSS é
+            `immutable` — uma resposta vazia/corrompida fica presa no cache e um
+            reload sozinho não resolve. Este script faz polling de --maya-primary
+            (independe do evento `load`, que não dispara quando um pedido fica
+            pendurado): em ~6s re-injeta os <link> com query de cache-busting
+            (URL nova = fetch fresco) e, se ainda não aplicar, recarrega até 3x
+            por sessão — o mesmo efeito de o usuário limpar o cache do app. */}
         <script
           dangerouslySetInnerHTML={{
             __html: `(function () {
@@ -68,7 +70,9 @@ export default function RootLayout({
   var MAX = 3;
   var POLL = 400;
   var DEADLINE = 6000;
+  var GRACE = 5000;
   var started = Date.now();
+  var injected = false;
   var scheduled = false;
 
   function cssOk() {
@@ -84,6 +88,23 @@ export default function RootLayout({
   function setBudget(n) {
     try { sessionStorage.setItem(KEY, String(n)); } catch (e) {}
   }
+  // Re-busca os stylesheets com query de cache-busting. O CSS é 'immutable':
+  // se uma resposta veio vazia/corrompida com 200, ela fica presa no cache do
+  // browser/CDN e um reload NÃO resolve (o link mantém a MESMA URL). Só uma
+  // URL nova força o fetch fresco — o mesmo efeito de limpar o cache do app.
+  function reinject() {
+    if (injected) return;
+    injected = true;
+    var links = document.querySelectorAll('link[rel="stylesheet"]');
+    for (var i = 0; i < links.length; i++) {
+      var href = links[i].getAttribute("href");
+      if (!href || href.indexOf("cssfresh=") >= 0) continue;
+      var clone = document.createElement("link");
+      clone.rel = "stylesheet";
+      clone.href = href + (href.indexOf("?") >= 0 ? "&" : "?") + "cssfresh=" + Date.now();
+      links[i].parentNode.insertBefore(clone, links[i].nextSibling);
+    }
+  }
   function reload() {
     if (scheduled) return;
     var n = budget();
@@ -95,7 +116,11 @@ export default function RootLayout({
   }
   function tick() {
     if (cssOk()) { setBudget(0); return; }
-    if (Date.now() - started >= DEADLINE) { reload(); return; }
+    var elapsed = Date.now() - started;
+    // 1º tenta re-injetar o CSS (cache-bust); dá GRACE ms p/ ele aplicar.
+    if (elapsed >= DEADLINE && !injected) reinject();
+    // Se ainda assim não aplicou, recarrega (até MAX por sessão).
+    if (elapsed >= DEADLINE + GRACE) { reload(); return; }
     setTimeout(tick, POLL);
   }
   tick();
