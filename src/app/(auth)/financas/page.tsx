@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Target, ChevronLeft, ChevronRight, ChevronDown, TrendingUp, TrendingDown, Wallet, Settings, Repeat, SlidersHorizontal } from "lucide-react";
+import { Plus, Pencil, Trash2, Target, ChevronLeft, ChevronRight, ChevronDown, TrendingUp, TrendingDown, Wallet, Settings, Repeat, SlidersHorizontal, LayoutGrid, ArrowLeftRight, BarChart3, Sparkles } from "lucide-react";
 import type { FinancialTransaction, FinancialBudget, FinancialRecurringBudget, Goal } from "@/types";
 import { useTranslation } from "@/lib/useTranslation";
 import { t as tFn, type Lang } from "@/lib/i18n";
@@ -213,18 +213,17 @@ const GRAD = "linear-gradient(135deg, #7C5CFF, #A78BFA)";
 
 type Tab = "overview" | "transactions" | "budget" | "reports" | "assistant";
 
+const tabItems: { id: Tab; key: string; icon: React.ComponentType<{ size?: number; color?: string }> }[] = [
+  { id: "overview", key: "fin_tab_overview", icon: LayoutGrid },
+  { id: "transactions", key: "fin_transacoes", icon: ArrowLeftRight },
+  { id: "budget", key: "fin_orcamento", icon: Target },
+  { id: "reports", key: "fin_tab_relatorios", icon: BarChart3 },
+  { id: "assistant", key: "fin_tab_assistente", icon: Sparkles },
+];
+
 type MonthStat = { month: string; receitas: number; despesas: number; sobra: number };
 
 // ── Styles ────────────────────────────────────────────────────────────────────
-
-const tabBtn = (active: boolean): React.CSSProperties => ({
-  flex: "0 0 auto", padding: "10px 12px", border: 0, cursor: "pointer",
-  background: "transparent", fontFamily: "inherit",
-  fontSize: 13, fontWeight: 700, whiteSpace: "nowrap",
-  color: active ? TEXT : TEXT_SEC,
-  borderBottom: active ? `2px solid ${ACCENT}` : "2px solid transparent",
-  transition: "all .15s ease",
-});
 
 const cardStyle: React.CSSProperties = {
   background: SURFACE, borderRadius: 18,
@@ -607,32 +606,23 @@ export default function FinancasPage() {
       </div>
 
       {/* ── Tabs ── */}
-      <div style={{ position: "relative", background: SURFACE, borderBottom: `1px solid ${BORDER}` }}>
-        <div style={{
-          display: "flex", gap: 2, padding: "0 12px", overflowX: "auto",
-          scrollbarWidth: "none", WebkitOverflowScrolling: "touch",
-        }}>
-          <button type="button" onClick={() => setTab("overview")} style={tabBtn(tab === "overview")}>
-            {tFn(lang, "fin_tab_overview")}
-          </button>
-          <button type="button" onClick={() => setTab("transactions")} style={tabBtn(tab === "transactions")}>
-            {tFn(lang, "fin_transacoes")}
-          </button>
-          <button type="button" onClick={() => setTab("budget")} style={tabBtn(tab === "budget")}>
-            {tFn(lang, "fin_orcamento")}
-          </button>
-          <button type="button" onClick={() => setTab("reports")} style={tabBtn(tab === "reports")}>
-            {tFn(lang, "fin_tab_relatorios")}
-          </button>
-          <button type="button" onClick={() => setTab("assistant")} style={tabBtn(tab === "assistant")}>
-            {tFn(lang, "fin_tab_assistente")}
-          </button>
-        </div>
-        {/* fade à direita indicando que há mais abas */}
-        <div style={{
-          position: "absolute", top: 0, right: 0, bottom: 1, width: 28, pointerEvents: "none",
-          background: `linear-gradient(to right, transparent, ${SURFACE})`,
-        }} />
+      <div style={{ display: "flex", padding: "6px 6px 4px", background: SURFACE, borderBottom: `1px solid ${BORDER}` }}>
+        {tabItems.map(({ id, key, icon: Icon }) => {
+          const active = tab === id;
+          return (
+            <button key={id} type="button" onClick={() => setTab(id)}
+              style={{
+                flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 3,
+                padding: "6px 2px", border: 0, cursor: "pointer", borderRadius: 10,
+                background: active ? ACCENT_SOFT : "transparent", fontFamily: "inherit",
+              }}>
+              <Icon size={18} color={active ? ACCENT : TEXT_SEC} />
+              <span style={{ fontSize: 10, fontWeight: active ? 700 : 600, color: active ? ACCENT : TEXT_SEC, whiteSpace: "nowrap" }}>
+                {tFn(lang, key)}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <div style={{ padding: "16px", display: "flex", flexDirection: "column", gap: 14 }}>
