@@ -14,7 +14,12 @@ export async function PATCH(
   const body = await req.json();
   const admin = getSupabaseAdmin();
 
-  // Guard: não permite remover subcategoria que já tem transações/orçamentos.
+  const legacyId = `user_${id}`;
+  let renames: { from: string; to: string }[] = [];
+
+  // Guard: subcategoria com transações/orçamentos não pode ser REMOVIDA. Mas
+  // renomear (sai um nome e entra outro) é permitido — a renomeação é propagada
+  // nas transações/orçamentos depois de salvar, para não deixar registros "no ar".
   if (Array.isArray(body.subcats)) {
     const { data: existing } = await admin
       .from("user_categories")
@@ -26,22 +31,31 @@ export async function PATCH(
     const oldSubs: string[] = existing?.subcats ?? [];
     const newSubs: string[] = body.subcats;
     const removed = oldSubs.filter((s) => !newSubs.includes(s));
+    const added = newSubs.filter((s) => !oldSubs.includes(s));
 
-    if (removed.length > 0) {
-      const legacyId = `user_${id}`;
+    // Pareia cada nome que saiu com um que entrou (edição de nome, não remoção).
+    const renameCount = Math.min(removed.length, added.length);
+    renames = removed
+      .slice(0, renameCount)
+      .map((from, i) => ({ from, to: added[i] }))
+      .filter((r) => r.from !== r.to);
+
+    // Remoções reais (sem nome novo correspondente) que ainda têm registros: bloqueia.
+    const trulyRemoved = removed.slice(renameCount);
+    if (trulyRemoved.length > 0) {
       const [{ count: txCount }, { count: budgetCount }] = await Promise.all([
         admin
           .from("financial_transactions")
           .select("id", { count: "exact", head: true })
           .eq("user_id", user.id)
           .eq("category", legacyId)
-          .in("subcategory", removed),
+          .in("subcategory", trulyRemoved),
         admin
           .from("financial_budgets")
           .select("id", { count: "exact", head: true })
           .eq("user_id", user.id)
           .eq("category", legacyId)
-          .in("subcategory", removed),
+          .in("subcategory", trulyRemoved),
       ]);
 
       if ((txCount ?? 0) > 0 || (budgetCount ?? 0) > 0) {
@@ -65,6 +79,25 @@ export async function PATCH(
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // Propaga as renomeações para os registros existentes.
+  for (const r of renames) {
+    await Promise.all([
+      admin
+        .from("financial_transactions")
+        .update({ subcategory: r.to })
+        .eq("user_id", user.id)
+        .eq("category", legacyId)
+        .eq("subcategory", r.from),
+      admin
+        .from("financial_budgets")
+        .update({ subcategory: r.to })
+        .eq("user_id", user.id)
+        .eq("category", legacyId)
+        .eq("subcategory", r.from),
+    ]);
+  }
+
   return NextResponse.json(data);
 }
 
