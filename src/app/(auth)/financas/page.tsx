@@ -16,6 +16,7 @@ import { AddTypeSheet } from "@/components/financas/AddTypeSheet";
 import { CategoryManager } from "@/components/financas/CategoryManager";
 import { FinanceSettingsSheet } from "@/components/financas/FinanceSettingsSheet";
 import { FinancasReports } from "@/components/financas/FinancasReports";
+import { FinanceChat } from "@/components/FinanceChat";
 
 // ── Currency ──────────────────────────────────────────────────────────────────
 
@@ -210,7 +211,7 @@ const GRAD = "linear-gradient(135deg, #7C5CFF, #A78BFA)";
 
 // ── Tab type ──────────────────────────────────────────────────────────────────
 
-type Tab = "overview" | "transactions" | "budget" | "reports";
+type Tab = "overview" | "transactions" | "budget" | "reports" | "assistant";
 
 type MonthStat = { month: string; receitas: number; despesas: number; sobra: number };
 
@@ -618,6 +619,9 @@ export default function FinancasPage() {
         </button>
         <button type="button" onClick={() => setTab("reports")} style={tabBtn(tab === "reports")}>
           {tFn(lang, "fin_tab_relatorios")}
+        </button>
+        <button type="button" onClick={() => setTab("assistant")} style={tabBtn(tab === "assistant")}>
+          {tFn(lang, "fin_tab_assistente")}
         </button>
       </div>
 
@@ -1225,25 +1229,30 @@ export default function FinancasPage() {
           />
         )}
 
+        {/* ═══ TAB: ASSISTENTE ═══ */}
+        {tab === "assistant" && <FinanceChat />}
+
       </div>
 
       {/* ── FAB ── */}
-      <button
-        type="button"
-        onClick={() => setShowAddType(true)}
-        style={{
-          position: "fixed", bottom: 100, right: 20, zIndex: 40,
-          width: 56, height: 56, borderRadius: "50%", border: 0, cursor: "pointer",
-          background: ACCENT,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          boxShadow: "0 4px 20px rgba(124,92,255,0.4)",
-          transition: "transform .15s ease",
-        }}
-        onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.transform = "scale(1.08)"; }}
-        onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)"; }}
-      >
-        <Plus size={26} color="#fff" />
-      </button>
+      {tab !== "assistant" && (
+        <button
+          type="button"
+          onClick={() => setShowAddType(true)}
+          style={{
+            position: "fixed", bottom: 100, right: 20, zIndex: 40,
+            width: 56, height: 56, borderRadius: "50%", border: 0, cursor: "pointer",
+            background: ACCENT,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            boxShadow: "0 4px 20px rgba(124,92,255,0.4)",
+            transition: "transform .15s ease",
+          }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.transform = "scale(1.08)"; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)"; }}
+        >
+          <Plus size={26} color="#fff" />
+        </button>
+      )}
 
       {/* ── Sheets & Modals ── */}
       {showAddType && (
