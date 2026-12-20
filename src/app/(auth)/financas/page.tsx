@@ -218,9 +218,9 @@ type MonthStat = { month: string; receitas: number; despesas: number; sobra: num
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const tabBtn = (active: boolean): React.CSSProperties => ({
-  flex: 1, padding: "10px 0", border: 0, cursor: "pointer",
+  flex: "0 0 auto", padding: "10px 12px", border: 0, cursor: "pointer",
   background: "transparent", fontFamily: "inherit",
-  fontSize: 13, fontWeight: 700,
+  fontSize: 13, fontWeight: 700, whiteSpace: "nowrap",
   color: active ? TEXT : TEXT_SEC,
   borderBottom: active ? `2px solid ${ACCENT}` : "2px solid transparent",
   transition: "all .15s ease",
@@ -607,22 +607,32 @@ export default function FinancasPage() {
       </div>
 
       {/* ── Tabs ── */}
-      <div style={{ display: "flex", padding: "0 16px", background: SURFACE, borderBottom: `1px solid ${BORDER}` }}>
-        <button type="button" onClick={() => setTab("overview")} style={tabBtn(tab === "overview")}>
-          {tFn(lang, "fin_tab_overview")}
-        </button>
-        <button type="button" onClick={() => setTab("transactions")} style={tabBtn(tab === "transactions")}>
-          {tFn(lang, "fin_transacoes")}
-        </button>
-        <button type="button" onClick={() => setTab("budget")} style={tabBtn(tab === "budget")}>
-          {tFn(lang, "fin_orcamento")}
-        </button>
-        <button type="button" onClick={() => setTab("reports")} style={tabBtn(tab === "reports")}>
-          {tFn(lang, "fin_tab_relatorios")}
-        </button>
-        <button type="button" onClick={() => setTab("assistant")} style={tabBtn(tab === "assistant")}>
-          {tFn(lang, "fin_tab_assistente")}
-        </button>
+      <div style={{ position: "relative", background: SURFACE, borderBottom: `1px solid ${BORDER}` }}>
+        <div style={{
+          display: "flex", gap: 2, padding: "0 12px", overflowX: "auto",
+          scrollbarWidth: "none", WebkitOverflowScrolling: "touch",
+        }}>
+          <button type="button" onClick={() => setTab("overview")} style={tabBtn(tab === "overview")}>
+            {tFn(lang, "fin_tab_overview")}
+          </button>
+          <button type="button" onClick={() => setTab("transactions")} style={tabBtn(tab === "transactions")}>
+            {tFn(lang, "fin_transacoes")}
+          </button>
+          <button type="button" onClick={() => setTab("budget")} style={tabBtn(tab === "budget")}>
+            {tFn(lang, "fin_orcamento")}
+          </button>
+          <button type="button" onClick={() => setTab("reports")} style={tabBtn(tab === "reports")}>
+            {tFn(lang, "fin_tab_relatorios")}
+          </button>
+          <button type="button" onClick={() => setTab("assistant")} style={tabBtn(tab === "assistant")}>
+            {tFn(lang, "fin_tab_assistente")}
+          </button>
+        </div>
+        {/* fade à direita indicando que há mais abas */}
+        <div style={{
+          position: "absolute", top: 0, right: 0, bottom: 1, width: 28, pointerEvents: "none",
+          background: `linear-gradient(to right, transparent, ${SURFACE})`,
+        }} />
       </div>
 
       <div style={{ padding: "16px", display: "flex", flexDirection: "column", gap: 14 }}>
