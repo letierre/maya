@@ -9,53 +9,11 @@ import { Plus, ImageIcon, ChevronDown, Lock, Search, Filter, Download } from "lu
 import { photoUrl } from "@/lib/photo-storage";
 import { getLocalDate } from "@/lib/utils";
 import type { DiaryEntry } from "@/types";
+import { buildDiaryMarkdown, downloadTextFile } from "@/lib/diary-export";
 
 const MOOD_EMOJIS: Record<number, string> = {
   1: "😔", 2: "😕", 3: "😐", 4: "🙂", 5: "😊",
 };
-
-function htmlToText(html: string): string {
-  if (!html) return "";
-  return html
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&#8203;/g, "")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)))
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-function buildDiaryMarkdown(entries: DiaryEntry[]): string {
-  const sorted = [...entries].sort((a, b) =>
-    `${a.date} ${a.created_at || ""}`.localeCompare(`${b.date} ${b.created_at || ""}`)
-  );
-  const exportDate = new Date().toLocaleDateString(getLocale(), { day: "2-digit", month: "long", year: "numeric" });
-  const parts: string[] = [
-    "# Meu Diário",
-    "",
-    `Exportado em ${exportDate} · ${sorted.length} ${sorted.length === 1 ? "registro" : "registros"}`,
-    "",
-  ];
-  for (const e of sorted) {
-    const d = new Date(e.date + "T12:00:00");
-    const dateLabel = d.toLocaleDateString(getLocale(), { day: "2-digit", month: "long", year: "numeric" });
-    const mood = e.mood ? MOOD_EMOJIS[e.mood] : "";
-    const title = (e.title || "").trim();
-    const body = htmlToText(e.content || "");
-    parts.push("---", "");
-    parts.push(`## ${dateLabel}${title ? ` · ${title}` : ""}${mood ? ` ${mood}` : ""}`);
-    parts.push("");
-    if (body) { parts.push(body, ""); }
-  }
-  return parts.join("\n");
-}
 
 function formatTime(iso?: string | null): string {
   if (!iso) return "";
@@ -96,6 +54,8 @@ export default function DiarioPage() {
   const [yearFilter, setYearFilter] = useState<number | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersLoaded, setFiltersLoaded] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportMode, setExportMode] = useState<"all" | "filtered" | null>(null);
   const today = getLocalDate();
 
   // Filtros persistem entre navegações (entrar num registro e voltar mantém o filtro).
@@ -125,19 +85,32 @@ export default function DiarioPage() {
   };
   const pinSet = getPin();
 
-  const doExport = () => {
-    if (entries.length === 0) return;
-    const markdown = buildDiaryMarkdown(entries);
-    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `meu-diario-${today}.md`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+  const runExport = (mode: "all" | "filtered") => {
+    const isFiltered = mode === "filtered";
+    const list = isFiltered ? filteredEntries : entries;
+    if (list.length === 0) return;
+    const markdown = buildDiaryMarkdown(list);
+    const suffix = isFiltered ? "-filtrado" : "";
+    downloadTextFile(`meu-diario${suffix}-${today}.md`, markdown);
     toast.success(t("dj_exportar_feito"));
+  };
+
+  const exportFlow = (mode: "all" | "filtered") => {
+    setExportOpen(false);
+    if (pinSet) {
+      setExportMode(mode);
+      setPinPrompt("export");
+      setPinInput("");
+    } else {
+      runExport(mode);
+    }
+  };
+
+  const hasActiveFilters = query.trim() !== "" || moodFilter != null || yearFilter != null;
+
+  const onExportClick = () => {
+    if (hasActiveFilters) setExportOpen(true);
+    else exportFlow("all");
   };
 
   // Load PIN from server on mount
@@ -243,10 +216,7 @@ export default function DiarioPage() {
             </p>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <button type="button" onClick={() => {
-              if (pinSet) { setPinPrompt("export"); setPinInput(""); }
-              else doExport();
-            }}
+            <button type="button" onClick={onExportClick}
               style={{
                 padding: "8px 14px", borderRadius: 9999,
                 border: "1px solid rgba(167,139,250,0.2)",
@@ -638,6 +608,29 @@ export default function DiarioPage() {
           </div>
         </div>
       )}
+      {exportOpen && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}
+          onClick={() => setExportOpen(false)}>
+          <div style={{ width: "100%", maxWidth: 320, background: "#1a1530", borderRadius: 24, padding: 24, border: "1px solid rgba(167,139,250,0.2)" }}
+            onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: "0 0 14px", fontSize: 18, fontWeight: 700, color: "#e0d6ff" }}>{t("dj_exportar_titulo")}</h3>
+            <button type="button" onClick={() => exportFlow("all")}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "13px 16px", borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: "#e0d6ff", marginBottom: 8 }}>
+              <span>{t("dj_exportar_todos")}</span>
+              <span style={{ color: "#9e96b5", fontWeight: 500 }}>{entries.length}</span>
+            </button>
+            <button type="button" onClick={() => exportFlow("filtered")}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "13px 16px", borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: "#e0d6ff", marginBottom: 8 }}>
+              <span>{t("dj_exportar_filtrados")}</span>
+              <span style={{ color: "#9e96b5", fontWeight: 500 }}>{filteredEntries.length}</span>
+            </button>
+            <button type="button" onClick={() => setExportOpen(false)}
+              style={{ width: "100%", padding: "12px", borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "transparent", color: "#9e96b5", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+              {t("cancelar")}
+            </button>
+          </div>
+        </div>
+      )}
       {pinPrompt === "export" && (
         <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div style={{ width: "100%", maxWidth: 300, background: "#1a1530", borderRadius: 24, padding: 28, border: "1px solid rgba(167,139,250,0.2)", textAlign: "center" }}>
@@ -648,7 +641,7 @@ export default function DiarioPage() {
               value={pinInput} onChange={e => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
               onKeyDown={e => {
                 if (e.key === "Enter" && pinInput.length === 4 && pinInput === getPin()) {
-                  doExport(); setPinPrompt(null); setPinInput("");
+                  runExport(exportMode ?? "all"); setExportMode(null); setPinPrompt(null); setPinInput("");
                 }
               }}
               style={{ width: 120, padding: "12px 16px", borderRadius: 12, border: "1px solid rgba(167,139,250,0.3)", background: "#0B0B10", color: "#e0d6ff", fontSize: 24, textAlign: "center", fontFamily: "monospace", letterSpacing: 8, outline: "none", marginBottom: 16 }} />
@@ -658,7 +651,7 @@ export default function DiarioPage() {
                 {t("cancelar")}
               </button>
               <button type="button" onClick={() => {
-                if (pinInput === getPin()) { doExport(); setPinPrompt(null); setPinInput(""); }
+                if (pinInput === getPin()) { runExport(exportMode ?? "all"); setExportMode(null); setPinPrompt(null); setPinInput(""); }
                 else { setPinInput(""); toast.error(t("dj_pin_incorreto")); }
               }} disabled={pinInput.length !== 4}
                 style={{ flex: 1, padding: 12, borderRadius: 12, border: 0, background: pinInput.length === 4 ? "#7C5CFF" : "#1e1840", color: "#fff", fontSize: 14, fontWeight: 700, cursor: pinInput.length === 4 ? "pointer" : "not-allowed", fontFamily: "inherit" }}>

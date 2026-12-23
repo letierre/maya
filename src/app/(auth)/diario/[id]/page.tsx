@@ -11,6 +11,7 @@ import { ArrowLeft, Plus, X, Camera, MoreHorizontal } from "lucide-react";
 import type { DiaryEntry } from "@/types";
 import { photoUrl, compressImage, uploadToCloud } from "@/lib/photo-storage";
 import { sanitizeHtml } from "@/lib/sanitize-html";
+import { buildSingleEntryMarkdown, downloadTextFile } from "@/lib/diary-export";
 
 const MOODS = [
   { value: 1, emoji: "😔", key: "muito_mal" },
@@ -124,6 +125,15 @@ export default function DiarioEntryPage() {
     } catch {
       toast.error(t("dj_erro_salvar_tente"));
     }
+    setMenuOpen(false);
+  };
+
+  const handleExport = () => {
+    if (!entry) return;
+    const markdown = buildSingleEntryMarkdown(entry);
+    const slug = (entry.title || entry.date).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "registro";
+    downloadTextFile(`${entry.date}-${slug}.md`, markdown);
+    toast.success(t("dj_registro_exportado"));
     setMenuOpen(false);
   };
 
@@ -273,6 +283,10 @@ export default function DiarioEntryPage() {
                     <button type="button" onClick={handleCopy}
                       style={{ display: "flex", alignItems: "center", width: "100%", padding: "10px 12px", borderRadius: 10, border: 0, background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 600, color: "#e0d6ff", textAlign: "left" }}>
                       {t("dj_copiar_registro")}
+                    </button>
+                    <button type="button" onClick={handleExport}
+                      style={{ display: "flex", alignItems: "center", width: "100%", padding: "10px 12px", borderRadius: 10, border: 0, background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 600, color: "#e0d6ff", textAlign: "left" }}>
+                      {t("dj_exportar_registro")}
                     </button>
                     <button type="button" onClick={() => { setMenuOpen(false); setDeleteConfirmOpen(true); }}
                       style={{ display: "flex", alignItems: "center", width: "100%", padding: "10px 12px", borderRadius: 10, border: 0, background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 600, color: "#FF5C5C", textAlign: "left" }}>
