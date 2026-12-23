@@ -5,7 +5,7 @@ import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "@/lib/useTranslation";
 import { toast } from "sonner";
-import { Plus, ImageIcon, ChevronDown, Lock, Search, Filter } from "lucide-react";
+import { Plus, ImageIcon, ChevronDown, Lock, Search, Filter, Download } from "lucide-react";
 import { photoUrl } from "@/lib/photo-storage";
 import { getLocalDate } from "@/lib/utils";
 import type { DiaryEntry } from "@/types";
@@ -13,6 +13,49 @@ import type { DiaryEntry } from "@/types";
 const MOOD_EMOJIS: Record<number, string> = {
   1: "😔", 2: "😕", 3: "😐", 4: "🙂", 5: "😊",
 };
+
+function htmlToText(html: string): string {
+  if (!html) return "";
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#8203;/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)))
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function buildDiaryMarkdown(entries: DiaryEntry[]): string {
+  const sorted = [...entries].sort((a, b) =>
+    `${a.date} ${a.created_at || ""}`.localeCompare(`${b.date} ${b.created_at || ""}`)
+  );
+  const exportDate = new Date().toLocaleDateString(getLocale(), { day: "2-digit", month: "long", year: "numeric" });
+  const parts: string[] = [
+    "# Meu Diário",
+    "",
+    `Exportado em ${exportDate} · ${sorted.length} ${sorted.length === 1 ? "registro" : "registros"}`,
+    "",
+  ];
+  for (const e of sorted) {
+    const d = new Date(e.date + "T12:00:00");
+    const dateLabel = d.toLocaleDateString(getLocale(), { day: "2-digit", month: "long", year: "numeric" });
+    const mood = e.mood ? MOOD_EMOJIS[e.mood] : "";
+    const title = (e.title || "").trim();
+    const body = htmlToText(e.content || "");
+    parts.push("---", "");
+    parts.push(`## ${dateLabel}${title ? ` · ${title}` : ""}${mood ? ` ${mood}` : ""}`);
+    parts.push("");
+    if (body) { parts.push(body, ""); }
+  }
+  return parts.join("\n");
+}
 
 function formatTime(iso?: string | null): string {
   if (!iso) return "";
@@ -81,6 +124,21 @@ export default function DiarioPage() {
     fetch("/api/preferences", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: { diary_pin: pin } }) }).catch(() => {});
   };
   const pinSet = getPin();
+
+  const doExport = () => {
+    if (entries.length === 0) return;
+    const markdown = buildDiaryMarkdown(entries);
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `meu-diario-${today}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast.success(t("dj_exportar_feito"));
+  };
 
   // Load PIN from server on mount
   useEffect(() => {
@@ -184,24 +242,41 @@ export default function DiarioPage() {
               {filteredEntries.length} {filteredEntries.length === 1 ? t("dj_registro") : t("dj_registros")}
             </p>
           </div>
-          <button type="button" onClick={() => {
-            if (pinSet) {
-              setPinPrompt("remove"); setPinInput("");
-            } else {
-              setPinPrompt("setup"); setPinInput("");
-            }
-          }}
-            style={{
-              padding: "8px 14px", borderRadius: 9999,
-              border: pinSet ? "1px solid rgba(255,77,77,0.3)" : "1px solid rgba(167,139,250,0.2)",
-              background: pinSet ? "rgba(255,77,77,0.1)" : "transparent",
-              cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 600,
-              color: pinSet ? "#FF4D4D" : "#A78BFA", display: "flex", alignItems: "center", gap: 6,
-              whiteSpace: "nowrap",
-            }}>
-            <Lock size={12} />
-            {pinSet ? t("dj_pin_ativo") : t("dj_criar_pin")}
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button type="button" onClick={() => {
+              if (pinSet) { setPinPrompt("export"); setPinInput(""); }
+              else doExport();
+            }}
+              style={{
+                padding: "8px 14px", borderRadius: 9999,
+                border: "1px solid rgba(167,139,250,0.2)",
+                background: "transparent",
+                cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 600,
+                color: "#A78BFA", display: "flex", alignItems: "center", gap: 6,
+                whiteSpace: "nowrap",
+              }}>
+              <Download size={12} />
+              {t("dj_exportar")}
+            </button>
+            <button type="button" onClick={() => {
+              if (pinSet) {
+                setPinPrompt("remove"); setPinInput("");
+              } else {
+                setPinPrompt("setup"); setPinInput("");
+              }
+            }}
+              style={{
+                padding: "8px 14px", borderRadius: 9999,
+                border: pinSet ? "1px solid rgba(255,77,77,0.3)" : "1px solid rgba(167,139,250,0.2)",
+                background: pinSet ? "rgba(255,77,77,0.1)" : "transparent",
+                cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 600,
+                color: pinSet ? "#FF4D4D" : "#A78BFA", display: "flex", alignItems: "center", gap: 6,
+                whiteSpace: "nowrap",
+              }}>
+              <Lock size={12} />
+              {pinSet ? t("dj_pin_ativo") : t("dj_criar_pin")}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -563,7 +638,37 @@ export default function DiarioPage() {
           </div>
         </div>
       )}
-      {pinPrompt && pinPrompt !== "setup" && pinPrompt !== "remove" && (
+      {pinPrompt === "export" && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div style={{ width: "100%", maxWidth: 300, background: "#1a1530", borderRadius: 24, padding: 28, border: "1px solid rgba(167,139,250,0.2)", textAlign: "center" }}>
+            <span style={{ fontSize: 40 }}>📤</span>
+            <h3 style={{ margin: "12px 0 4px", fontSize: 18, fontWeight: 700, color: "#e0d6ff" }}>{t("dj_exportar_titulo")}</h3>
+            <p style={{ margin: "0 0 16px", fontSize: 13, color: "#9e96b5" }}>{t("dj_exportar_pin")}</p>
+            <input type="password" maxLength={4} inputMode="numeric" pattern="[0-9]*" autoFocus
+              value={pinInput} onChange={e => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              onKeyDown={e => {
+                if (e.key === "Enter" && pinInput.length === 4 && pinInput === getPin()) {
+                  doExport(); setPinPrompt(null); setPinInput("");
+                }
+              }}
+              style={{ width: 120, padding: "12px 16px", borderRadius: 12, border: "1px solid rgba(167,139,250,0.3)", background: "#0B0B10", color: "#e0d6ff", fontSize: 24, textAlign: "center", fontFamily: "monospace", letterSpacing: 8, outline: "none", marginBottom: 16 }} />
+            <div style={{ display: "flex", gap: 10 }}>
+              <button type="button" onClick={() => { setPinPrompt(null); setPinInput(""); }}
+                style={{ flex: 1, padding: 12, borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "transparent", color: "#9e96b5", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                {t("cancelar")}
+              </button>
+              <button type="button" onClick={() => {
+                if (pinInput === getPin()) { doExport(); setPinPrompt(null); setPinInput(""); }
+                else { setPinInput(""); toast.error(t("dj_pin_incorreto")); }
+              }} disabled={pinInput.length !== 4}
+                style={{ flex: 1, padding: 12, borderRadius: 12, border: 0, background: pinInput.length === 4 ? "#7C5CFF" : "#1e1840", color: "#fff", fontSize: 14, fontWeight: 700, cursor: pinInput.length === 4 ? "pointer" : "not-allowed", fontFamily: "inherit" }}>
+                {t("dj_exportar")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pinPrompt && pinPrompt !== "setup" && pinPrompt !== "remove" && pinPrompt !== "export" && (
         <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div style={{ width: "100%", maxWidth: 300, background: "#1a1530", borderRadius: 24, padding: 28, border: "1px solid rgba(167,139,250,0.2)", textAlign: "center" }}>
             <span style={{ fontSize: 40 }}>🔒</span>
