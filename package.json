@@ -22,6 +22,7 @@
     "date-fns": "^4.1.0",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
+    "exceljs": "^4.4.0",
     "expo": "^57.0.8",
     "lucide-react": "^1.14.0",
     "mapbox-gl": "^3.27.0",
