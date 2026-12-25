@@ -3,10 +3,11 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Target, ChevronLeft, ChevronRight, ChevronDown, TrendingUp, TrendingDown, Wallet, Settings, Repeat, SlidersHorizontal, LayoutGrid, ArrowLeftRight, BarChart3, Sparkles } from "lucide-react";
+import { Plus, Pencil, Trash2, Target, ChevronLeft, ChevronRight, ChevronDown, TrendingUp, TrendingDown, Wallet, Settings, Repeat, SlidersHorizontal, LayoutGrid, ArrowLeftRight, BarChart3, Sparkles, Download } from "lucide-react";
 import type { FinancialTransaction, FinancialBudget, FinancialRecurringBudget, Goal } from "@/types";
 import { useTranslation } from "@/lib/useTranslation";
 import { t as tFn, type Lang } from "@/lib/i18n";
+import { getLocalDate } from "@/lib/utils";
 import { mergeCats, resolveCat, type FinCat, type CustomCat, type UserCategory, type SubcatOverrides } from "@/lib/financas-categories";
 import { addMonths } from "@/lib/financas-budget";
 import { GoalCreateSheet } from "@/components/GoalCreateSheet";
@@ -101,6 +102,32 @@ function catLabel(c: FinCat, lang: Lang, customCat: CustomCat | null, userCatego
 function catEmoji(c: FinCat, customCat: CustomCat | null): string {
   if (c.custom && !c.id.startsWith("user_")) return customCat?.emoji ?? c.emoji;
   return c.emoji;
+}
+
+// ── Export CSV ─────────────────────────────────────────────────────────────────
+
+function csvEscape(v: string): string {
+  if (/[";\n\r]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
+  return v;
+}
+
+function buildCsv(headers: string[], rows: (string | number)[][]): string {
+  const lines = [headers.map((h) => csvEscape(String(h))).join(";")];
+  for (const r of rows) lines.push(r.map((c) => csvEscape(String(c))).join(";"));
+  // BOM no início para o Excel abrir com acentos corretos (UTF-8).
+  return "﻿" + lines.join("\r\n");
+}
+
+function downloadCsv(filename: string, csv: string): void {
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 type BudgetRow = {
@@ -338,6 +365,8 @@ export default function FinancasPage() {
   const [subcatOverrides, setSubcatOverrides] = useState<SubcatOverrides>({ hidden: {}, custom: {} });
   const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportYears, setExportYears] = useState<string[] | null>(null);
   const [monthOffset, setMonthOffset] = useState(0);
   const [transactions, setTransactions] = useState<FinancialTransaction[]>([]);
   const [budgets, setBudgets] = useState<FinancialBudget[]>([]);
@@ -481,6 +510,61 @@ export default function FinancasPage() {
     setFilterCats([]); setFilterSubcats([]);
   };
 
+  // ── Exportar planilha ───────────────────────────────────────────────────
+  const exportNow = new Date();
+  const exportYear = exportNow.getFullYear();
+  const exportMonthStart = `${exportYear}-${String(exportNow.getMonth() + 1).padStart(2, "0")}-01`;
+  const exportMonthEnd = `${exportYear}-${String(exportNow.getMonth() + 1).padStart(2, "0")}-${String(new Date(exportYear, exportNow.getMonth() + 1, 0).getDate()).padStart(2, "0")}`;
+
+  const txToRow = (tx: FinancialTransaction): (string | number)[] => {
+    const conf = resolveCat(tx.category, tx.type, userCategories);
+    const catName = catLabel(conf, lang, customCat, userCategories);
+    const tipo = tx.type === "receita" ? tFn(lang, "fin_receita_label") : tFn(lang, "fin_despesa_label");
+    const value = tx.type === "receita" ? tx.amount : -tx.amount;
+    return [tx.date, tipo, catName, tx.subcategory ?? "", tx.description ?? "", value.toFixed(2).replace(".", ",")];
+  };
+
+  const buildExportCsv = (txs: FinancialTransaction[]) => {
+    const headers = [
+      tFn(lang, "fin_csv_data"),
+      tFn(lang, "fin_csv_tipo"),
+      tFn(lang, "fin_csv_categoria"),
+      tFn(lang, "fin_csv_subcategoria"),
+      tFn(lang, "fin_csv_descricao"),
+      tFn(lang, "fin_csv_valor"),
+    ];
+    return buildCsv(headers, txs.map(txToRow));
+  };
+
+  const exportFiltered = () => {
+    if (filteredTxs.length === 0) { toast.error(tFn(lang, "fin_report_sem_dados")); return; }
+    downloadCsv(`financas-filtro-${getLocalDate()}.csv`, buildExportCsv(filteredTxs));
+    toast.success(tFn(lang, "fin_exportar_feito"));
+  };
+
+  const exportRange = async (filename: string, from: string, to: string) => {
+    try {
+      const res = await fetch(`/api/financas/export?from=${from}&to=${to}`);
+      const data = await res.json();
+      const txs = Array.isArray(data?.transactions) ? (data.transactions as FinancialTransaction[]) : [];
+      if (txs.length === 0) { toast.error(tFn(lang, "fin_report_sem_dados")); return; }
+      downloadCsv(filename, buildExportCsv(txs));
+      toast.success(tFn(lang, "fin_exportar_feito"));
+    } catch {
+      toast.error(tFn(lang, "fin_report_erro"));
+    }
+  };
+
+  const openExport = () => {
+    setExportOpen(true);
+    if (exportYears === null) {
+      fetch("/api/financas/export?years=1")
+        .then((r) => r.json())
+        .then((d) => setExportYears(Array.isArray(d?.years) ? (d.years as string[]) : []))
+        .catch(() => setExportYears([]));
+    }
+  };
+
   // Análises da Visão Geral
   const biggestExpense = transactions
     .filter((t) => t.type === "despesa")
@@ -538,6 +622,13 @@ export default function FinancasPage() {
               backdropFilter: "blur(10px)",
             }}>
               <ChevronRight size={17} color="#fff" />
+            </button>
+            <button type="button" onClick={openExport} style={{
+              width: 36, height: 36, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.2)", cursor: "pointer",
+              background: "rgba(255,255,255,0.08)", display: "flex", alignItems: "center", justifyContent: "center",
+              backdropFilter: "blur(10px)",
+            }} title={tFn(lang, "fin_exportar")}>
+              <Download size={16} color="#fff" />
             </button>
             <button type="button" onClick={() => setShowSettings(true)} style={{
               width: 36, height: 36, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.2)", cursor: "pointer",
@@ -1233,6 +1324,43 @@ export default function FinancasPage() {
         {tab === "assistant" && <FinanceChat />}
 
       </div>
+
+      {/* ── Exportar planilha ── */}
+      {exportOpen && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}
+          onClick={() => setExportOpen(false)}>
+          <div style={{ width: "100%", maxWidth: 340, background: SURFACE, borderRadius: 20, padding: 24, border: `1px solid ${BORDER}` }}
+            onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: "0 0 14px", fontSize: 18, fontWeight: 700, color: TEXT }}>{tFn(lang, "fin_exportar_titulo")}</h3>
+            {hasActiveFilters && (
+              <button type="button" onClick={() => { setExportOpen(false); exportFiltered(); }}
+                style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "13px 16px", borderRadius: 12, border: `1px solid ${BORDER}`, background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: TEXT, marginBottom: 8 }}>
+                <span>{tFn(lang, "fin_exportar_filtro")}</span>
+                <span style={{ color: TEXT_SEC, fontWeight: 500 }}>{filteredTxs.length}</span>
+              </button>
+            )}
+            <button type="button" onClick={() => { setExportOpen(false); exportRange(`financas-mes-${exportMonthStart.slice(0, 7)}.csv`, exportMonthStart, exportMonthEnd); }}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "13px 16px", borderRadius: 12, border: `1px solid ${BORDER}`, background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: TEXT, marginBottom: 8 }}>
+              <span>{tFn(lang, "fin_exportar_mes")}</span>
+            </button>
+            <button type="button" onClick={() => { setExportOpen(false); exportRange(`financas-${exportYear}.csv`, `${exportYear}-01-01`, `${exportYear}-12-31`); }}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "13px 16px", borderRadius: 12, border: `1px solid ${BORDER}`, background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: TEXT, marginBottom: 8 }}>
+              <span>{tFn(lang, "fin_exportar_ano")}</span>
+              <span style={{ color: TEXT_SEC, fontWeight: 500 }}>{exportYear}</span>
+            </button>
+            {(exportYears ?? []).filter((y) => Number(y) !== exportYear).map((y) => (
+              <button key={y} type="button" onClick={() => { setExportOpen(false); exportRange(`financas-${y}.csv`, `${y}-01-01`, `${y}-12-31`); }}
+                style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "13px 16px", borderRadius: 12, border: `1px solid ${BORDER}`, background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: TEXT, marginBottom: 8 }}>
+                <span>{y}</span>
+              </button>
+            ))}
+            <button type="button" onClick={() => setExportOpen(false)}
+              style={{ width: "100%", padding: "12px", borderRadius: 12, border: `1px solid ${BORDER}`, background: "transparent", color: TEXT_SEC, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+              {tFn(lang, "cancelar")}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── FAB ── */}
       {tab !== "assistant" && (
