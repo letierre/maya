@@ -257,7 +257,7 @@ async function finish(wb: Workbook): Promise<ArrayBuffer> {
 
 export interface FinanceXlsxMonthSpec {
   index: number; // 0..11 (mês do ano)
-  label: string; // ex.: "JAN" ou "Março 2025"
+  label: string; // ex.: "JAN" ou "dezembro de 2026"
 }
 
 export interface FinanceXlsxInput extends AggregateInput {
@@ -287,29 +287,29 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
   });
 
   // Linha 1: cabeçalhos fixos + título de cada mês (mesclado em 2 colunas).
-  ws.mergeCells(1, COL_CAT, 2, COL_CAT);
-  ws.mergeCells(1, COL_SUB, 2, COL_SUB);
-  const hCat = ws.getCell(COL_CAT, 1);
+  ws.mergeCells(1, COL_CAT, 2, COL_CAT); // A1:A2
+  ws.mergeCells(1, COL_SUB, 2, COL_SUB); // B1:B2
+  const hCat = ws.getCell(1, COL_CAT);
   hCat.value = t(lang, "fin_xlsx_categoria");
-  const hSub = ws.getCell(COL_SUB, 1);
+  const hSub = ws.getCell(1, COL_SUB);
   hSub.value = t(lang, "fin_xlsx_subcategoria");
   styleCell(hCat, { bold: true, fill: C_HEADER_BG, color: C_HEADER_FG, size: 11 });
   styleCell(hSub, { bold: true, fill: C_HEADER_BG, color: C_HEADER_FG, size: 11 });
 
   for (let i = 0; i < n; i++) {
-    ws.mergeCells(1, planCol(i), 1, realCol(i));
-    const c = ws.getCell(planCol(i), 1);
+    ws.mergeCells(1, planCol(i), 1, realCol(i)); // ex.: C1:D1
+    const c = ws.getCell(1, planCol(i));
     c.value = months[i].label;
     styleCell(c, { bold: true, fill: C_MONTH_BG, align: "center", size: 11 });
   }
 
   // Linha 2: Planejado | Realizado para cada mês.
-  styleCell(ws.getCell(COL_CAT, 2), { fill: C_HEADER_BG });
-  styleCell(ws.getCell(COL_SUB, 2), { fill: C_HEADER_BG });
+  styleCell(ws.getCell(2, COL_CAT), { fill: C_HEADER_BG });
+  styleCell(ws.getCell(2, COL_SUB), { fill: C_HEADER_BG });
   for (let i = 0; i < n; i++) {
-    const pc = ws.getCell(planCol(i), 2);
+    const pc = ws.getCell(2, planCol(i));
     pc.value = t(lang, "fin_xlsx_planejado");
-    const rc = ws.getCell(realCol(i), 2);
+    const rc = ws.getCell(2, realCol(i));
     rc.value = t(lang, "fin_xlsx_realizado");
     styleCell(pc, { bold: true, fill: C_PLAN_BG, align: "center" });
     styleCell(rc, { bold: true, fill: C_REAL_BG, align: "center" });
@@ -319,11 +319,11 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
 
   function writeSection(title: string, rows: RowData[], plannedSide: boolean): void {
     ws.mergeCells(row, COL_CAT, row, lastCol);
-    const tc = ws.getCell(COL_CAT, row);
+    const tc = ws.getCell(row, COL_CAT);
     tc.value = title;
     styleCell(tc, { bold: true, fill: C_SECTION_BG, color: C_SECTION_FG, size: 11 });
     for (let c = COL_CAT; c <= lastCol; c++) {
-      ws.getCell(c, row).fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_SECTION_BG } };
+      ws.getCell(row, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_SECTION_BG } };
     }
     row++;
 
@@ -338,7 +338,7 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
 
       const start = row;
       for (const r of group) {
-        const subCell = ws.getCell(COL_SUB, row);
+        const subCell = ws.getCell(row, COL_SUB);
         subCell.value =
           r.subLabel === "" && r.cat.subcats.length === 0
             ? ""
@@ -348,20 +348,20 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
         styleCell(subCell, {});
         for (let m = 0; m < n; m++) {
           const idx = months[m].index;
-          if (plannedSide) writeValue(ws.getCell(planCol(m), row), r.planned[idx]);
-          writeValue(ws.getCell(realCol(m), row), r.realized[idx]);
+          if (plannedSide) writeValue(ws.getCell(row, planCol(m)), r.planned[idx]);
+          writeValue(ws.getCell(row, realCol(m)), r.realized[idx]);
         }
         row++;
       }
 
       if (group.length > 1) ws.mergeCells(start, COL_CAT, row - 1, COL_CAT);
       for (let r = start; r < row; r++) {
-        const cell = ws.getCell(COL_CAT, r);
+        const cell = ws.getCell(r, COL_CAT);
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_CAT_BG } };
         cell.font = { name: "Segoe UI", size: 10, bold: true, color: { argb: C_TEXT } };
         cell.alignment = { vertical: "middle", horizontal: "left" };
       }
-      const catCell = ws.getCell(COL_CAT, start);
+      const catCell = ws.getCell(start, COL_CAT);
       catCell.value = group[0].catLabel;
     }
   }
@@ -371,14 +371,14 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
 
   function writeSummary(label: string, plan: number[] | null, real: number[], redNeg: boolean): void {
     ws.mergeCells(row, COL_CAT, row, COL_SUB);
-    const lc = ws.getCell(COL_CAT, row);
+    const lc = ws.getCell(row, COL_CAT);
     lc.value = label;
     styleCell(lc, { bold: true, fill: C_TOTAL_BG });
-    ws.getCell(COL_SUB, row).fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_TOTAL_BG } };
+    ws.getCell(row, COL_SUB).fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_TOTAL_BG } };
     for (let m = 0; m < n; m++) {
       const idx = months[m].index;
-      if (plan) writeValue(ws.getCell(planCol(m), row), plan[idx], { bold: true, redNeg });
-      writeValue(ws.getCell(realCol(m), row), real[idx], { bold: true, redNeg });
+      if (plan) writeValue(ws.getCell(row, planCol(m)), plan[idx], { bold: true, redNeg });
+      writeValue(ws.getCell(row, realCol(m)), real[idx], { bold: true, redNeg });
     }
     row++;
   }
