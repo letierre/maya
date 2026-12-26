@@ -14,6 +14,7 @@ import { t, type Lang } from "@/lib/i18n";
 // - A1:A2 = "Categoria", B1:B2 = "Subcategoria"
 // - Cada mês ocupa 2 colunas: linha 1 = título do mês (mesclado), linha 2 = Planejado | Realizado
 // - Linhas 3+: categoria → subcategoria, com os valores (Planejado × Realizado) por mês.
+// - Cada categoria ganha um rodapé (% da receita + total) e um separador por borda.
 // Serve tanto para um mês (1 par de colunas) quanto para um ano (12 pares).
 
 const MONTHS = 12;
@@ -39,6 +40,7 @@ const C_CAT_BG = "FFF4F1FA";
 const C_TOTAL_BG = "FFEDE7F7";
 const C_TEXT = "FF1A1A2E";
 const C_NEG = "FFC0392B";
+const C_BORDER = "FFA78BFA";
 
 interface RowData {
   cat: FinCat;
@@ -106,6 +108,18 @@ function writeValue(cell: Cell, v: number, opts?: { bold?: boolean; redNeg?: boo
     bold: !!opts?.bold,
     color: { argb: opts?.redNeg && v < 0 ? C_NEG : C_TEXT },
   };
+  cell.alignment = { vertical: "middle", horizontal: "right" };
+}
+
+// Percentual (fração 0..1 exibida como "12,5%").
+function writePct(cell: Cell, v: number): void {
+  if (v === 0) {
+    cell.value = null;
+    return;
+  }
+  cell.value = v;
+  cell.numFmt = "0.0%";
+  cell.font = { name: "Segoe UI", size: 10, bold: false, color: { argb: C_TEXT } };
   cell.alignment = { vertical: "middle", horizontal: "right" };
 }
 
@@ -304,8 +318,6 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
   }
 
   // Linha 2: Planejado | Realizado para cada mês.
-  styleCell(ws.getCell(2, COL_CAT), { fill: C_HEADER_BG });
-  styleCell(ws.getCell(2, COL_SUB), { fill: C_HEADER_BG });
   for (let i = 0; i < n; i++) {
     const pc = ws.getCell(2, planCol(i));
     pc.value = t(lang, "fin_xlsx_planejado");
@@ -363,6 +375,42 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
       }
       const catCell = ws.getCell(start, COL_CAT);
       catCell.value = group[0].catLabel;
+
+      // Soma do realizado da categoria por mês.
+      const catReal = zero12();
+      for (const r of group) {
+        for (let k = 0; k < MONTHS; k++) catReal[k] += r.realized[k];
+      }
+
+      // Rodapé da categoria: % da receita (só despesas) + total em dinheiro.
+      if (plannedSide) {
+        ws.mergeCells(row, COL_CAT, row, COL_SUB);
+        const pctCell = ws.getCell(row, COL_CAT);
+        pctCell.value = t(lang, "fin_xlsx_pct_receita");
+        styleCell(pctCell, { fill: C_CAT_BG });
+        ws.getCell(row, COL_SUB).fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_CAT_BG } };
+        for (let m = 0; m < n; m++) {
+          const idx = months[m].index;
+          const inc = agg.totalIncReal[idx];
+          writePct(ws.getCell(row, realCol(m)), inc > 0 ? catReal[idx] / inc : 0);
+        }
+        row++;
+      }
+
+      ws.mergeCells(row, COL_CAT, row, COL_SUB);
+      const totalCell = ws.getCell(row, COL_CAT);
+      totalCell.value = t(lang, "fin_xlsx_total");
+      styleCell(totalCell, { bold: true, fill: C_CAT_BG });
+      ws.getCell(row, COL_SUB).fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_CAT_BG } };
+      for (let m = 0; m < n; m++) {
+        writeValue(ws.getCell(row, realCol(m)), catReal[months[m].index], { bold: true });
+      }
+
+      // Separador visual entre grupos (borda inferior).
+      for (let c = COL_CAT; c <= lastCol; c++) {
+        ws.getCell(row, c).border = { bottom: { style: "thin", color: { argb: C_BORDER } } };
+      }
+      row++;
     }
   }
 
@@ -383,7 +431,22 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
     row++;
   }
 
+  function writePctSummary(label: string, real: number[]): void {
+    ws.mergeCells(row, COL_CAT, row, COL_SUB);
+    const lc = ws.getCell(row, COL_CAT);
+    lc.value = label;
+    styleCell(lc, { bold: true, fill: C_TOTAL_BG });
+    ws.getCell(row, COL_SUB).fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_TOTAL_BG } };
+    for (let m = 0; m < n; m++) {
+      const idx = months[m].index;
+      const inc = agg.totalIncReal[idx];
+      writePct(ws.getCell(row, realCol(m)), inc > 0 ? real[idx] / inc : 0);
+    }
+    row++;
+  }
+
   writeSummary(`${t(lang, "fin_xlsx_total")} ${t(lang, "fin_xlsx_despesas")}`, agg.totalExpPlanned, agg.totalExpReal, false);
+  writePctSummary(t(lang, "fin_xlsx_pct_receita"), agg.totalExpReal);
   writeSummary(`${t(lang, "fin_xlsx_total")} ${t(lang, "fin_xlsx_receitas")}`, null, agg.totalIncReal, false);
   writeSummary(t(lang, "fin_xlsx_saldo"), null, agg.saldo, true);
 
