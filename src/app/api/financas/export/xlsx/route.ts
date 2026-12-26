@@ -1,7 +1,7 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
-import { buildFinanceXlsx, buildFinanceXlsxMonth } from "@/lib/finance-xlsx";
+import { buildFinanceXlsx, yearMonthSpecs } from "@/lib/finance-xlsx";
 import { monthInRange } from "@/lib/financas-budget";
 import type { FinancialTransaction, FinancialBudget, FinancialRecurringBudget } from "@/types";
 import type { CustomCat, UserCategory } from "@/lib/financas-categories";
@@ -132,7 +132,7 @@ export async function GET(req: NextRequest) {
       const [my, mm] = month.split("-").map(Number);
       const loc = lang === "en" ? "en-US" : lang === "es" ? "es-ES" : "pt-BR";
       const monthLabel = new Date(my, mm - 1, 1).toLocaleDateString(loc, { month: "long", year: "numeric" });
-      const buffer = await buildFinanceXlsxMonth({ ...base, monthLabel });
+      const buffer = await buildFinanceXlsx({ ...base, sheetName: monthLabel, months: [{ index: mm - 1, label: monthLabel }] });
       return new NextResponse(buffer, {
         status: 200,
         headers: {
@@ -143,7 +143,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const buffer = await buildFinanceXlsx({ ...base, year: year as number });
+    const buffer = await buildFinanceXlsx({ ...base, sheetName: String(year as number), months: yearMonthSpecs(lang) });
     return new NextResponse(buffer, {
       status: 200,
       headers: {
