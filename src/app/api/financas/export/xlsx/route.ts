@@ -1,35 +1,56 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
-import { buildFinanceXlsx } from "@/lib/finance-xlsx";
+import { buildFinanceXlsx, buildFinanceXlsxMonth } from "@/lib/finance-xlsx";
 import { monthInRange } from "@/lib/financas-budget";
 import type { FinancialTransaction, FinancialBudget, FinancialRecurringBudget } from "@/types";
 import type { CustomCat, UserCategory } from "@/lib/financas-categories";
+import type { Lang } from "@/lib/i18n";
 
 const CHUNK = 1000;
 
-// Exporta o ano em .xlsx no estilo da planilha do usuário:
-// matriz categoria → subcategoria × 12 meses, com Planejado × Realizado lado a lado.
+// Exporta em .xlsx no estilo da planilha do usuário.
+// - ?year=YYYY  → matriz categoria → subcategoria × 12 meses (Planejado × Realizado)
+// - ?month=YYYY-MM → mesma matriz, mas com uma única coluna Planejado × Realizado
 export async function GET(req: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
 
   const yearParam = req.nextUrl.searchParams.get("year");
-  const year = Number(yearParam);
-  if (!yearParam || !Number.isInteger(year) || year < 2000 || year > 2100) {
-    return NextResponse.json({ error: "year inválido" }, { status: 400 });
+  const monthParam = req.nextUrl.searchParams.get("month");
+
+  let from: string;
+  let to: string;
+  let fromMonth: string;
+  let toMonth: string;
+  let year: number | null = null;
+  let month: string | null = null;
+
+  if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
+    const [my, mm] = monthParam.split("-").map(Number);
+    if (mm < 1 || mm > 12) return NextResponse.json({ error: "month inválido" }, { status: 400 });
+    const lastDay = new Date(my, mm, 0).getDate();
+    from = `${monthParam}-01`;
+    to = `${monthParam}-${String(lastDay).padStart(2, "0")}`;
+    fromMonth = monthParam;
+    toMonth = monthParam;
+    month = monthParam;
+  } else if (yearParam && Number.isInteger(Number(yearParam))) {
+    year = Number(yearParam);
+    if (year < 2000 || year > 2100) return NextResponse.json({ error: "year inválido" }, { status: 400 });
+    from = `${year}-01-01`;
+    to = `${year}-12-31`;
+    fromMonth = `${year}-01`;
+    toMonth = `${year}-12`;
+  } else {
+    return NextResponse.json({ error: "year ou month obrigatório" }, { status: 400 });
   }
 
   const admin = getSupabaseAdmin();
 
   try {
-    const from = `${year}-01-01`;
-    const to = `${year}-12-31`;
-    const fromMonth = `${year}-01`;
-    const toMonth = `${year}-12`;
-
-    // Transações do ano (paginação para não esbarrar no limite de linhas).
+    // Transações do período (paginação para não esbarrar no limite de linhas).
     const transactions: FinancialTransaction[] = [];
     let start = 0;
     while (true) {
@@ -66,11 +87,10 @@ export async function GET(req: NextRequest) {
     const userCategories = (catsRes.data ?? []) as UserCategory[];
     const ctx = (prefsRes.data?.context ?? {}) as Record<string, unknown>;
 
-    const lang =
-      ctx.language === "es" ? "es" : ctx.language === "en" ? "en" : "pt";
+    const lang: Lang = ctx.language === "es" ? "es" : ctx.language === "en" ? "en" : "pt";
     const customCat = (ctx.custom_fin_cat as CustomCat | null) ?? null;
 
-    // Materializa os orçamentos recorrentes nos 12 meses do ano
+    // Materializa os orçamentos recorrentes nos meses do período
     // (explícito vence sobre o template no mesmo mês/categoria/subcategoria).
     const planned: FinancialBudget[] = explicit.map((b) => ({ ...b }));
     const explicitKeys = new Map<string, Set<string>>();
@@ -80,19 +100,23 @@ export async function GET(req: NextRequest) {
       set.add(key);
       explicitKeys.set(b.month, set);
     }
-    for (let m = 1; m <= 12; m++) {
-      const month = `${year}-${String(m).padStart(2, "0")}`;
+
+    const monthsToFill = month
+      ? [month]
+      : Array.from({ length: 12 }, (_, m) => `${year}-${String(m + 1).padStart(2, "0")}`);
+
+    for (const ym of monthsToFill) {
       for (const tpl of templates) {
-        if (!monthInRange(tpl.start_month, month, tpl.end_month)) continue;
+        if (!monthInRange(tpl.start_month, ym, tpl.end_month)) continue;
         const key = `${tpl.category}::${tpl.subcategory}`;
-        if (explicitKeys.get(month)?.has(key)) continue;
+        if (explicitKeys.get(ym)?.has(key)) continue;
         planned.push({
           id: `rec_${tpl.id}`,
           user_id: user.id,
           category: tpl.category,
           subcategory: tpl.subcategory || null,
           monthly_limit: tpl.monthly_limit,
-          month,
+          month: ym,
           created_at: tpl.created_at,
         });
       }
@@ -102,15 +126,24 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "sem_dados" }, { status: 404 });
     }
 
-    const buffer = await buildFinanceXlsx({
-      year,
-      transactions,
-      budgets: planned,
-      userCategories,
-      customCat,
-      lang,
-    });
+    const base = { transactions, budgets: planned, userCategories, customCat, lang };
 
+    if (month) {
+      const [my, mm] = month.split("-").map(Number);
+      const loc = lang === "en" ? "en-US" : lang === "es" ? "es-ES" : "pt-BR";
+      const monthLabel = new Date(my, mm - 1, 1).toLocaleDateString(loc, { month: "long", year: "numeric" });
+      const buffer = await buildFinanceXlsxMonth({ ...base, monthLabel });
+      return new NextResponse(buffer, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="financas-${month}.xlsx"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    const buffer = await buildFinanceXlsx({ ...base, year: year as number });
     return new NextResponse(buffer, {
       status: 200,
       headers: {

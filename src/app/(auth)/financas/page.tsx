@@ -542,22 +542,9 @@ export default function FinancasPage() {
     toast.success(tFn(lang, "fin_exportar_feito"));
   };
 
-  const exportRange = async (filename: string, from: string, to: string) => {
+  const exportXlsx = async (query: string, filename: string) => {
     try {
-      const res = await fetch(`/api/financas/export?from=${from}&to=${to}`);
-      const data = await res.json();
-      const txs = Array.isArray(data?.transactions) ? (data.transactions as FinancialTransaction[]) : [];
-      if (txs.length === 0) { toast.error(tFn(lang, "fin_report_sem_dados")); return; }
-      downloadCsv(filename, buildExportCsv(txs));
-      toast.success(tFn(lang, "fin_exportar_feito"));
-    } catch {
-      toast.error(tFn(lang, "fin_report_erro"));
-    }
-  };
-
-  const exportXlsxYear = async (year: number) => {
-    try {
-      const res = await fetch(`/api/financas/export/xlsx?year=${year}`);
+      const res = await fetch(`/api/financas/export/xlsx?${query}`);
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         toast.error(data?.error === "sem_dados" ? tFn(lang, "fin_report_sem_dados") : tFn(lang, "fin_report_erro"));
@@ -567,7 +554,7 @@ export default function FinancasPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `financas-${year}.xlsx`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1362,17 +1349,17 @@ export default function FinancasPage() {
                 <span style={{ color: TEXT_SEC, fontWeight: 500 }}>{filteredTxs.length}</span>
               </button>
             )}
-            <button type="button" onClick={() => { setExportOpen(false); exportRange(`financas-mes-${exportMonthStart.slice(0, 7)}.csv`, exportMonthStart, exportMonthEnd); }}
+            <button type="button" onClick={() => { setExportOpen(false); exportXlsx(`month=${exportMonthStart.slice(0, 7)}`, `financas-${exportMonthStart.slice(0, 7)}.xlsx`); }}
               style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "13px 16px", borderRadius: 12, border: `1px solid ${BORDER}`, background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: TEXT, marginBottom: 8 }}>
               <span>{tFn(lang, "fin_exportar_mes")}</span>
             </button>
-            <button type="button" onClick={() => { setExportOpen(false); exportXlsxYear(exportYear); }}
+            <button type="button" onClick={() => { setExportOpen(false); exportXlsx(`year=${exportYear}`, `financas-${exportYear}.xlsx`); }}
               style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "13px 16px", borderRadius: 12, border: `1px solid ${BORDER}`, background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: TEXT, marginBottom: 8 }}>
               <span>{tFn(lang, "fin_exportar_ano")}</span>
               <span style={{ color: TEXT_SEC, fontWeight: 500 }}>{exportYear}</span>
             </button>
             {(exportYears ?? []).filter((y) => Number(y) !== exportYear).map((y) => (
-              <button key={y} type="button" onClick={() => { setExportOpen(false); exportXlsxYear(Number(y)); }}
+              <button key={y} type="button" onClick={() => { setExportOpen(false); exportXlsx(`year=${y}`, `financas-${y}.xlsx`); }}
                 style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", padding: "13px 16px", borderRadius: 12, border: `1px solid ${BORDER}`, background: "transparent", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: TEXT, marginBottom: 8 }}>
                 <span>{y}</span>
               </button>

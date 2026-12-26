@@ -10,9 +10,10 @@ import {
 } from "@/lib/financas-categories";
 import { t, type Lang } from "@/lib/i18n";
 
-// Matriz anual: linhas = categoria → subcategoria; colunas = 12 meses,
-// com os blocos "Planejado" (orçamento) e "Realizado" (transações) lado a lado.
-// Segue o estilo da planilha "Finanzas Familia" do usuário.
+// Matriz no estilo da planilha "Finanzas Familia" do usuário.
+// - Ano: linhas = categoria → subcategoria; colunas = 12 meses, com os blocos
+//   "Planejado" (orçamento) e "Realizado" (transações) lado a lado.
+// - Mês: mesma ideia, mas com uma única coluna "Planejado" × "Realizado".
 
 const MONTHS = 12;
 
@@ -22,7 +23,7 @@ const MONTH_LABELS: Record<Lang, string[]> = {
   en: ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"],
 };
 
-// Colunas (1-based).
+// Colunas (1-based) do layout anual.
 const C_CAT = 1;
 const C_SUB = 2;
 const C_PLAN_START = 3; // 3..14
@@ -57,6 +58,10 @@ function zero12(): number[] {
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+function sumArr(a: number[]): number {
+  return a.reduce((x, y) => x + y, 0);
 }
 
 function monthOfDate(date: string): number {
@@ -112,19 +117,28 @@ function writeValue(cell: Cell, v: number, opts?: { bold?: boolean; redNeg?: boo
   cell.alignment = { vertical: "middle", horizontal: "right" };
 }
 
-export interface FinanceXlsxInput {
-  year: number;
+interface AggregateInput {
   transactions: FinancialTransaction[];
-  budgets: FinancialBudget[]; // já materializados (explícitos + recorrentes) p/ o ano
+  budgets: FinancialBudget[]; // já materializados (explícitos + recorrentes) p/ o período
   userCategories: UserCategory[];
   customCat: CustomCat | null;
   lang: Lang;
 }
 
-export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBuffer> {
-  const { year, transactions, budgets, userCategories, customCat, lang } = input;
+interface Aggregated {
+  expRows: RowData[];
+  incRows: RowData[];
+  totalExpPlanned: number[];
+  totalExpReal: number[];
+  totalIncReal: number[];
+  saldo: number[];
+}
 
-  // ── Agrega realizado (transações) e planejado (orçamentos) ─────────────────
+// Agrega transações (realizado) e orçamentos (planejado) em linhas
+// categoria → subcategoria, com um array de 12 posições por mês.
+function aggregate(input: AggregateInput): Aggregated {
+  const { transactions, budgets, userCategories, customCat, lang } = input;
+
   const realized = new Map<string, number[]>();
   const planned = new Map<string, number[]>();
   const txCatIds = new Set<string>();
@@ -162,7 +176,6 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
     budgetCatIds.add(cat.id);
   }
 
-  // ── Listas ordenadas de categorias (padrão + usuário + extras dos dados) ──
   function orderedCats(type: "despesa" | "receita", dataIds: Set<string>): FinCat[] {
     const base = mergeCats(type, [], userCategories, customCat);
     const present = new Set(base.map((c) => c.id));
@@ -179,7 +192,6 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
   const expCats = orderedCats("despesa", new Set([...txCatIds, ...budgetCatIds]));
   const incCats = orderedCats("receita", txIncomeIds);
 
-  // ── Monta as linhas por categoria ──────────────────────────────────────────
   function orderSubs(cat: FinCat, subs: Set<string>): string[] {
     const labels = Array.from(subs);
     const catalog = cat.subcats.map((s) => s.label);
@@ -231,7 +243,6 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
   const expRows = sectionRows("despesa", expCats);
   const incRows = sectionRows("receita", incCats);
 
-  // ── Totais ─────────────────────────────────────────────────────────────────
   const sum12 = (arrs: number[][]): number[] => {
     const s = zero12();
     for (const a of arrs) for (let i = 0; i < MONTHS; i++) s[i] += a[i];
@@ -243,7 +254,23 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
   const saldo = zero12();
   for (let i = 0; i < MONTHS; i++) saldo[i] = totalIncReal[i] - totalExpReal[i];
 
-  // ── Workbook ───────────────────────────────────────────────────────────────
+  return { expRows, incRows, totalExpPlanned, totalExpReal, totalIncReal, saldo };
+}
+
+async function finish(wb: Workbook): Promise<ArrayBuffer> {
+  const nodeBuffer = await wb.xlsx.writeBuffer();
+  const u8 = new Uint8Array(nodeBuffer);
+  return u8.buffer;
+}
+
+export interface FinanceXlsxInput extends AggregateInput {
+  year: number;
+}
+
+export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBuffer> {
+  const { year, lang } = input;
+  const agg = aggregate(input);
+
   const wb = new Workbook();
   wb.creator = "Maya";
   wb.created = new Date();
@@ -326,8 +353,8 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
           if (plannedSide) writeValue(ws.getCell(C_PLAN_START + m, row), r.planned[m]);
           writeValue(ws.getCell(C_REAL_START + m, row), r.realized[m]);
         }
-        if (plannedSide) writeValue(ws.getCell(C_PLAN_TOTAL, row), r.planned.reduce((a, b) => a + b, 0));
-        writeValue(ws.getCell(C_REAL_TOTAL, row), r.realized.reduce((a, b) => a + b, 0));
+        if (plannedSide) writeValue(ws.getCell(C_PLAN_TOTAL, row), sumArr(r.planned));
+        writeValue(ws.getCell(C_REAL_TOTAL, row), sumArr(r.realized));
         row++;
       }
 
@@ -343,8 +370,8 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
     }
   }
 
-  if (expRows.length > 0) writeSection(t(lang, "fin_xlsx_despesas"), expRows, true);
-  if (incRows.length > 0) writeSection(t(lang, "fin_xlsx_receitas"), incRows, false);
+  if (agg.expRows.length > 0) writeSection(t(lang, "fin_xlsx_despesas"), agg.expRows, true);
+  if (agg.incRows.length > 0) writeSection(t(lang, "fin_xlsx_receitas"), agg.incRows, false);
 
   function writeSummary(label: string, plan: number[] | null, real: number[], redNeg: boolean): void {
     ws.mergeCells(row, C_CAT, row, C_SUB);
@@ -356,21 +383,125 @@ export async function buildFinanceXlsx(input: FinanceXlsxInput): Promise<ArrayBu
       if (plan) writeValue(ws.getCell(C_PLAN_START + m, row), plan[m], { bold: true, redNeg });
       writeValue(ws.getCell(C_REAL_START + m, row), real[m], { bold: true, redNeg });
     }
-    if (plan) writeValue(ws.getCell(C_PLAN_TOTAL, row), plan.reduce((a, b) => a + b, 0), { bold: true, redNeg });
-    writeValue(ws.getCell(C_REAL_TOTAL, row), real.reduce((a, b) => a + b, 0), { bold: true, redNeg });
+    if (plan) writeValue(ws.getCell(C_PLAN_TOTAL, row), sumArr(plan), { bold: true, redNeg });
+    writeValue(ws.getCell(C_REAL_TOTAL, row), sumArr(real), { bold: true, redNeg });
     row++;
   }
 
-  writeSummary(`${t(lang, "fin_xlsx_total")} ${t(lang, "fin_xlsx_despesas")}`, totalExpPlanned, totalExpReal, false);
-  writeSummary(`${t(lang, "fin_xlsx_total")} ${t(lang, "fin_xlsx_receitas")}`, null, totalIncReal, false);
-  writeSummary(t(lang, "fin_xlsx_saldo"), null, saldo, true);
+  writeSummary(`${t(lang, "fin_xlsx_total")} ${t(lang, "fin_xlsx_despesas")}`, agg.totalExpPlanned, agg.totalExpReal, false);
+  writeSummary(`${t(lang, "fin_xlsx_total")} ${t(lang, "fin_xlsx_receitas")}`, null, agg.totalIncReal, false);
+  writeSummary(t(lang, "fin_xlsx_saldo"), null, agg.saldo, true);
 
-  // Larguras das colunas.
   ws.getColumn(C_CAT).width = 26;
   ws.getColumn(C_SUB).width = 24;
   for (let c = C_PLAN_START; c <= C_REAL_TOTAL; c++) ws.getColumn(c).width = 12;
 
-  const nodeBuffer = await wb.xlsx.writeBuffer();
-  const u8 = new Uint8Array(nodeBuffer);
-  return u8.buffer;
+  return finish(wb);
+}
+
+export interface FinanceXlsxMonthInput extends AggregateInput {
+  monthLabel: string; // ex.: "Março 2025" (nome da aba)
+}
+
+export async function buildFinanceXlsxMonth(input: FinanceXlsxMonthInput): Promise<ArrayBuffer> {
+  const { monthLabel, lang } = input;
+  const agg = aggregate(input);
+
+  const MC_CAT = 1;
+  const MC_SUB = 2;
+  const MC_PLAN = 3;
+  const MC_REAL = 4;
+
+  const wb = new Workbook();
+  wb.creator = "Maya";
+  wb.created = new Date();
+  const ws = wb.addWorksheet(monthLabel, {
+    views: [{ state: "frozen", ySplit: 1 }],
+  });
+
+  const hCat = ws.getCell(MC_CAT, 1);
+  hCat.value = t(lang, "fin_xlsx_categoria");
+  const hSub = ws.getCell(MC_SUB, 1);
+  hSub.value = t(lang, "fin_xlsx_subcategoria");
+  const hPlan = ws.getCell(MC_PLAN, 1);
+  hPlan.value = t(lang, "fin_xlsx_planejado");
+  const hReal = ws.getCell(MC_REAL, 1);
+  hReal.value = t(lang, "fin_xlsx_realizado");
+  styleCell(hCat, { bold: true, fill: C_HEADER_BG, color: C_HEADER_FG, size: 11 });
+  styleCell(hSub, { bold: true, fill: C_HEADER_BG, color: C_HEADER_FG, size: 11 });
+  styleCell(hPlan, { bold: true, fill: C_PLAN_BG, align: "center", size: 11 });
+  styleCell(hReal, { bold: true, fill: C_REAL_BG, align: "center", size: 11 });
+
+  let row = 2;
+
+  function writeSection(title: string, rows: RowData[], plannedSide: boolean): void {
+    ws.mergeCells(row, MC_CAT, row, MC_REAL);
+    const tc = ws.getCell(MC_CAT, row);
+    tc.value = title;
+    styleCell(tc, { bold: true, fill: C_SECTION_BG, color: C_SECTION_FG, size: 11 });
+    for (let c = MC_CAT; c <= MC_REAL; c++) {
+      ws.getCell(c, row).fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_SECTION_BG } };
+    }
+    row++;
+
+    let i = 0;
+    while (i < rows.length) {
+      const catId = rows[i].cat.id;
+      const group: RowData[] = [];
+      while (i < rows.length && rows[i].cat.id === catId) {
+        group.push(rows[i]);
+        i++;
+      }
+
+      const start = row;
+      for (const r of group) {
+        const subCell = ws.getCell(MC_SUB, row);
+        subCell.value =
+          r.subLabel === "" && r.cat.subcats.length === 0
+            ? ""
+            : r.subLabel === ""
+              ? t(lang, "fin_xlsx_geral")
+              : r.subLabel;
+        styleCell(subCell, {});
+        if (plannedSide) writeValue(ws.getCell(MC_PLAN, row), sumArr(r.planned));
+        writeValue(ws.getCell(MC_REAL, row), sumArr(r.realized));
+        row++;
+      }
+
+      if (group.length > 1) ws.mergeCells(start, MC_CAT, row - 1, MC_CAT);
+      for (let r = start; r < row; r++) {
+        const cell = ws.getCell(MC_CAT, r);
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_CAT_BG } };
+        cell.font = { name: "Segoe UI", size: 10, bold: true, color: { argb: C_TEXT } };
+        cell.alignment = { vertical: "middle", horizontal: "left" };
+      }
+      const catCell = ws.getCell(MC_CAT, start);
+      catCell.value = group[0].catLabel;
+    }
+  }
+
+  if (agg.expRows.length > 0) writeSection(t(lang, "fin_xlsx_despesas"), agg.expRows, true);
+  if (agg.incRows.length > 0) writeSection(t(lang, "fin_xlsx_receitas"), agg.incRows, false);
+
+  function writeSummary(label: string, plan: number | null, real: number, redNeg: boolean): void {
+    ws.mergeCells(row, MC_CAT, row, MC_SUB);
+    const lc = ws.getCell(MC_CAT, row);
+    lc.value = label;
+    styleCell(lc, { bold: true, fill: C_TOTAL_BG });
+    ws.getCell(MC_SUB, row).fill = { type: "pattern", pattern: "solid", fgColor: { argb: C_TOTAL_BG } };
+    if (plan !== null) writeValue(ws.getCell(MC_PLAN, row), plan, { bold: true, redNeg });
+    writeValue(ws.getCell(MC_REAL, row), real, { bold: true, redNeg });
+    row++;
+  }
+
+  writeSummary(`${t(lang, "fin_xlsx_total")} ${t(lang, "fin_xlsx_despesas")}`, sumArr(agg.totalExpPlanned), sumArr(agg.totalExpReal), false);
+  writeSummary(`${t(lang, "fin_xlsx_total")} ${t(lang, "fin_xlsx_receitas")}`, null, sumArr(agg.totalIncReal), false);
+  writeSummary(t(lang, "fin_xlsx_saldo"), null, sumArr(agg.saldo), true);
+
+  ws.getColumn(MC_CAT).width = 26;
+  ws.getColumn(MC_SUB).width = 24;
+  ws.getColumn(MC_PLAN).width = 14;
+  ws.getColumn(MC_REAL).width = 14;
+
+  return finish(wb);
 }
