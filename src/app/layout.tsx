@@ -52,35 +52,34 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="h-full overflow-hidden flex flex-col">
-        {/* Guarda contra falha intermitente de CSS: se os <link rel="stylesheet">
-            do globals.css (Tailwind + variáveis de tema em :root) não carregarem
-            — falha de rede no Wi-Fi ou 404 transitório no CDN — a tela renderiza
-            "pelada" (fonte serifada, cor/layout sumidos, faixa de degradê do iOS
-            no topo). O browser NÃO re-tenta stylesheet que falhou, e o CSS é
-            `immutable` — uma resposta vazia/corrompida fica presa no cache e um
-            reload sozinho não resolve. Este script faz polling de --maya-primary
-            (independe do evento `load`, que não dispara quando um pedido fica
-            pendurado): em ~6s re-injeta os <link> com query de cache-busting
-            (URL nova = fetch fresco) e, se ainda não aplicar, recarrega até 3x
-            por sessão — o mesmo efeito de o usuário limpar o cache do app. */}
+        {/* Guarda de CSS (recuperação). O CSS do app (Tailwind + variáveis de
+            :root) pode sumir de DUAS formas — e o browser não re-aplica sozinho:
+            (1) na carga inicial, se o <link> falhar (Wi-Fi/CDN) ou uma resposta
+            corrompida ficar presa no cache `immutable`; (2) DEPOIS da carga, por
+            um bug do Turbopack/Next 16 que remove o <link> global
+            (`data-precedence`) em navegação client-side — é o que deixa a tela
+            "deformada" (styles inline seguem, mas classes Tailwind e variáveis
+            somem: tudo empilha à esquerda, nav sem cor). Este script faz polling
+            contínuo de --maya-primary: se sumir, re-adiciona os <link> do cache
+            na hora; se persistir, re-busca com cache-busting; se ainda persistir,
+            recarrega (até 3x por sessão). */}
         <script
           dangerouslySetInnerHTML={{
             __html: `(function () {
   var KEY = "maya_css_retries";
   var MAX = 3;
-  var POLL = 400;
-  var DEADLINE = 6000;
-  var GRACE = 5000;
-  var started = Date.now();
-  var injected = false;
-  var scheduled = false;
+  var POLL = 500;
+  var BUST = 6000;
+  var RELOAD_AT = 12000;
+  var captured = null;
+  var brokenSince = 0;
+  var lastAction = 0;
+  var reloading = false;
 
   function cssOk() {
     try {
       return !!getComputedStyle(document.documentElement).getPropertyValue("--maya-primary").trim();
-    } catch (e) {
-      return true;
-    }
+    } catch (e) { return true; }
   }
   function budget() {
     try { return parseInt(sessionStorage.getItem(KEY) || "0", 10) || 0; } catch (e) { return 0; }
@@ -88,42 +87,65 @@ export default function RootLayout({
   function setBudget(n) {
     try { sessionStorage.setItem(KEY, String(n)); } catch (e) {}
   }
-  // Re-busca os stylesheets com query de cache-busting. O CSS é 'immutable':
-  // se uma resposta veio vazia/corrompida com 200, ela fica presa no cache do
-  // browser/CDN e um reload NÃO resolve (o link mantém a MESMA URL). Só uma
-  // URL nova força o fetch fresco — o mesmo efeito de limpar o cache do app.
-  function reinject() {
-    if (injected) return;
-    injected = true;
+  // Memoriza os <link> globais presentes na carga (fonte + globals/Tailwind).
+  // Eles nunca devem sumir; se sumirem (bug de navegação), re-adicionamos.
+  function capture() {
     var links = document.querySelectorAll('link[rel="stylesheet"]');
+    captured = [];
     for (var i = 0; i < links.length; i++) {
       var href = links[i].getAttribute("href");
-      if (!href || href.indexOf("cssfresh=") >= 0) continue;
-      var clone = document.createElement("link");
-      clone.rel = "stylesheet";
-      clone.href = href + (href.indexOf("?") >= 0 ? "&" : "?") + "cssfresh=" + Date.now();
-      links[i].parentNode.insertBefore(clone, links[i].nextSibling);
+      if (href && href.indexOf("cssfresh=") < 0) captured.push(href);
+    }
+  }
+  // Re-adiciona os <link> que sumiram. Sem bust, usa o href original (cache do
+  // browser → aplica na hora, cobre o caso de remoção por navegação). Com bust,
+  // acrescenta cache-busting p/ o caso de resposta corrompida presa no cache
+  // immutable (URL nova = fetch fresco do CDN).
+  function reinject(bust) {
+    if (!captured || !captured.length) return;
+    var present = {};
+    var links = document.querySelectorAll('link[rel="stylesheet"]');
+    for (var i = 0; i < links.length; i++) {
+      var h = links[i].getAttribute("href");
+      if (h) present[h.split("?")[0]] = true;
+    }
+    for (var j = 0; j < captured.length; j++) {
+      if (present[captured[j].split("?")[0]]) continue;
+      var l = document.createElement("link");
+      l.rel = "stylesheet";
+      l.href = bust
+        ? captured[j] + (captured[j].indexOf("?") >= 0 ? "&" : "?") + "cssfresh=" + Date.now()
+        : captured[j];
+      document.head.appendChild(l);
     }
   }
   function reload() {
-    if (scheduled) return;
+    if (reloading) return;
     var n = budget();
     if (n >= MAX) return;
-    scheduled = true;
+    reloading = true;
     setBudget(n + 1);
     var sep = location.search ? "&" : "?";
     location.replace(location.pathname + location.search + sep + "cssretry=" + (n + 1) + "&t=" + Date.now());
   }
-  function tick() {
-    if (cssOk()) { setBudget(0); return; }
-    var elapsed = Date.now() - started;
-    // 1º tenta re-injetar o CSS (cache-bust); dá GRACE ms p/ ele aplicar.
-    if (elapsed >= DEADLINE && !injected) reinject();
-    // Se ainda assim não aplicou, recarrega (até MAX por sessão).
-    if (elapsed >= DEADLINE + GRACE) { reload(); return; }
-    setTimeout(tick, POLL);
-  }
-  tick();
+
+  capture();
+  // Polling contínuo (barato): detecta o CSS ausente tanto na carga inicial
+  // quanto se for removido depois. 1º re-adiciona do cache; se ainda quebrado em
+  // ~6s, re-busca com cache-busting; em ~12s, recarrega (limitado por sessão).
+  setInterval(function () {
+    if (cssOk()) { if (brokenSince) { brokenSince = 0; setBudget(0); } return; }
+    var now = Date.now();
+    if (!brokenSince) brokenSince = now;
+    var broken = now - brokenSince;
+    if (broken < BUST) {
+      if (now - lastAction > 1200) { lastAction = now; reinject(false); }
+    } else if (broken < RELOAD_AT) {
+      if (now - lastAction > 3000) { lastAction = now; reinject(true); }
+    } else if (now - lastAction > 3000) {
+      lastAction = now; reload();
+    }
+  }, POLL);
 })();`,
           }}
         />
