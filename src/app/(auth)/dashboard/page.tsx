@@ -219,7 +219,7 @@ export default function DashboardPage() {
       try {
         const res = await fetch(`/api/maya/home-message?tz=${encodeURIComponent(userTz)}`);
         const data = await res.json();
-        if (data.message) setHomeMessage((prev) => ({ message: data.message, state: data.state, action: prev?.action }));
+        if (data.message) setHomeMessage((prev) => ({ message: data.message, state: data.state, action: data.action }));
       } catch {}
     })();
     loadHomeMessageInFlight.current = p;

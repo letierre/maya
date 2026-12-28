@@ -45,6 +45,32 @@ export interface ActiveActionState {
   mode: ActionMode; // celebrate | remind | continue (propose é tratado à parte)
 }
 
+// ── CTA da ação (âncora → módulo do app) ────────────────────────────
+
+export interface ActionCta {
+  labelKey: string;
+  href: string;
+}
+
+/**
+ * Mapeia cada âncora ao MÓDULO correspondente no app. As ações vêm primeiro dos
+ * recursos que existem no app (com módulo + acompanhamento) — o CTA leva direto
+ * para o módulo, em vez de cair no chat. `labelKey` é traduzido no servidor
+ * (tUser) conforme o idioma do usuário.
+ */
+const ACTION_CTA: Record<ActionAnchorKind, ActionCta> = {
+  breathing: { labelKey: "jarvis_cta_breathing", href: "/respiracao" },
+  exercise: { labelKey: "jarvis_cta_exercise", href: "/corrida" },
+  sleep: { labelKey: "jarvis_cta_sleep", href: "/sono" },
+  checkin: { labelKey: "jarvis_cta_checkin", href: "/check-in" },
+  goal: { labelKey: "jarvis_cta_goal", href: "/metas" },
+  plan: { labelKey: "jarvis_cta_plan", href: "/agenda" },
+};
+
+export function actionCta(anchorKind: ActionAnchorKind): ActionCta {
+  return ACTION_CTA[anchorKind];
+}
+
 // ── Helpers de data (centralizados) ────────────────────────────────
 
 function localDayStartUtc(dateStr: string, tz: string): string {
@@ -117,7 +143,18 @@ export async function detectActionDone(
         .lte("date", toDate)
         .in("kind", ["breathing", "meditation"])
         .limit(1);
-      return (data ?? []).length > 0;
+      if ((data ?? []).length > 0) return true;
+      // Fallback: a pessoa pode ter marcado respiração/meditação no check-in do
+      // dia sem abrir o módulo de Pausa. O check-in é uma fonte legítima também.
+      const { data: ci } = await admin
+        .from("check_ins")
+        .select("id")
+        .eq("user_id", userId)
+        .gte("date", fromDate)
+        .lte("date", toDate)
+        .or("breathing.eq.true,meditation.eq.true,meditation_prayer_breathing.eq.true")
+        .limit(1);
+      return (ci ?? []).length > 0;
     }
     case "sleep": {
       const { data } = await admin
@@ -166,44 +203,62 @@ export async function detectActionDone(
   }
 }
 
+/**
+ * Âncoras usadas recentemente (cooldown de 7 dias). Evita que a Maya repita a
+ * MESMA ação todo dia: depois de propor (e a pessoa não fazer) ou concluir uma
+ * ação, aquela âncora fica em pausa por uma semana.
+ */
+export async function getRecentActionKinds(
+  admin: ReturnType<typeof getSupabaseAdmin>,
+  userId: string,
+  sinceIso: string,
+): Promise<Set<ActionAnchorKind>> {
+  const { data } = await admin
+    .from("maya_actions")
+    .select("anchor_kind")
+    .eq("user_id", userId)
+    .gte("created_at", sinceIso);
+  return new Set((data ?? []).map((r) => r.anchor_kind as ActionAnchorKind));
+}
+
 // ── Escolha da âncora (assertividade) ──────────────────────────────
 
 /**
  * Escolhe a âncora de maior prioridade a partir dos sinais. A ordem já embute o
  * "bloqueio de esforço": recuperação (sono/respiração) vem ANTES de exercício —
  * então quem dorme mal, está exausto/cansado ou em burnout nunca recebe `exercise`.
- * Retorna null quando não há sinal acionável (não propor sem motivo).
+ * `exclude` recebe as âncoras usadas recentemente (cooldown) — a Maya não repete
+ * a MESMA ação todo dia. A respiração só é proposta quando o humor negativo é um
+ * padrão consecutivo (`mood`), não por um único dia ruim. Retorna null quando não
+ * há sinal acionável (não propor sem motivo).
  */
 export function pickActionAnchor(
   signals: Signal[],
-  opts: { hasTodayCheckIn: boolean; recentMoodNegative: boolean },
+  opts: { hasTodayCheckIn: boolean; exclude?: Set<ActionAnchorKind> },
 ): ActionAnchor | null {
   const byId = new Map(signals.map((s) => [s.id, s]));
+  const ex = opts.exclude ?? new Set<ActionAnchorKind>();
 
-  if (byId.has("sleep")) {
+  if (!ex.has("sleep") && byId.has("sleep")) {
     const s = byId.get("sleep")!;
     return { anchorKind: "sleep", actionText: "descansar mais cedo e priorizar o sono hoje", rationale: s.description };
   }
-  if (byId.has("mood") || opts.recentMoodNegative) {
-    const s = byId.get("mood");
-    return {
-      anchorKind: "breathing",
-      actionText: "fazer uma pausa de respiração de 5 minutos",
-      rationale: s?.description || "tem se sentido sobrecarregado(a) nos últimos dias",
-    };
+  if (!ex.has("breathing") && byId.has("mood")) {
+    const s = byId.get("mood")!;
+    return { anchorKind: "breathing", actionText: "fazer uma pausa de respiração de 5 minutos", rationale: s.description };
   }
-  if (byId.has("exercise")) {
+  if (!ex.has("exercise") && byId.has("exercise")) {
     const s = byId.get("exercise")!;
     return { anchorKind: "exercise", actionText: "fazer uma caminhada leve de 15–20 minutos", rationale: s.description };
   }
-  if (!opts.hasTodayCheckIn) {
+  if (!ex.has("checkin") && !opts.hasTodayCheckIn) {
     return { anchorKind: "checkin", actionText: "fazer seu check-in de hoje", rationale: "ainda não registrou como está hoje" };
   }
-  if (byId.has("goal_stale")) {
+  if (!ex.has("goal") && byId.has("goal_stale")) {
     const s = byId.get("goal_stale")!;
     return { anchorKind: "goal", actionText: "dar um passo na sua meta hoje", rationale: s.description };
   }
-  if (byId.has("plan_overdue") || byId.has("plan_empty_weekend")) {
+  if (!ex.has("plan") && (byId.has("plan_overdue") || byId.has("plan_empty_weekend"))) {
     const s = byId.get("plan_overdue") || byId.get("plan_empty_weekend");
     return { anchorKind: "plan", actionText: "planejar a próxima semana", rationale: s!.description };
   }

@@ -4,18 +4,19 @@ import { hasActiveSubscription, subscriptionRequired } from "@/lib/subscription-
 import { buildHomeMessagePrompt } from "@/lib/maya";
 import { fetchMayaContext, toMayaInput, buildRecentChatTopics } from "@/lib/maya-context";
 import { computeSignals } from "@/lib/signals";
-import { reconcileActiveAction, pickActionAnchor, proposeAction, type ActiveActionState } from "@/lib/maya-action";
+import { reconcileActiveAction, pickActionAnchor, proposeAction, actionCta, getRecentActionKinds, type ActiveActionState } from "@/lib/maya-action";
 import { callLLM } from "@/lib/llm";
 import { getLocalDate, getUserTimezone, getCurrentHour } from "@/lib/utils";
 import { NEGATIVE_MOODS, MAYA_MODEL } from "@/lib/maya-constants";
 import { NextRequest, NextResponse } from "next/server";
 import { getMayaPersona } from "@/lib/maya-persona";
+import { tUser } from "@/lib/server-i18n";
 
 // Previne "cache stampede": requisições concorrentes do MESMO usuário (ex.: mount
 // + remount do router.refresh) compartilham UMA única geração. Sem isso, cada
 // requisição gera uma fala diferente (temperature 0.75) e a home "pisca" várias
 // mensagens até uma delas vencer.
-const inFlight = new Map<string, Promise<{ message: string; state: string }>>();
+const inFlight = new Map<string, Promise<{ message: string; state: string; action?: { label: string; href: string } }>>();
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -117,7 +118,7 @@ export async function GET(req: NextRequest) {
 
     const context = (prefs?.context ?? {}) as Record<string, unknown>;
     const cached = context.maya_home_message as
-      | { message: string; state: string; date: string; generatedAt?: string }
+      | { message: string; state: string; date: string; generatedAt?: string; action?: { label: string; href: string } }
       | undefined;
 
     // Ação da Maya (Jarvis): reconcilia a ação ativa. Se ela acabou de mudar
@@ -146,13 +147,13 @@ export async function GET(req: NextRequest) {
         .filter((m) => (m.role === "user" || m.role === "assistant") && m.content);
 
       if (chatSinceGen.length === 0) {
-        return NextResponse.json({ message: cached.message, state: cached.state });
+        return NextResponse.json({ message: cached.message, state: cached.state, action: cached.action });
       }
 
       // Comparação rápida (Haiku, barata): a conversa invalida a fala da home?
       const contradicts = await chatContradictsHome(cached.message, chatSinceGen, user.id);
       if (!contradicts) {
-        return NextResponse.json({ message: cached.message, state: cached.state });
+        return NextResponse.json({ message: cached.message, state: cached.state, action: cached.action });
       }
       // senão, cai no fluxo de regeneração abaixo com o contexto do chat fresco
     }
@@ -168,9 +169,9 @@ export async function GET(req: NextRequest) {
         if (inFlight.get(key) === pending) inFlight.delete(key);
       });
     }
-    const { message, state } = await pending;
+    const { message, state, action } = await pending;
 
-    return NextResponse.json({ message, state });
+    return NextResponse.json({ message, state, action });
   } catch (error) {
     console.error("GET /api/maya/home-message error:", error);
     // Nunca deixa a home "carregando" para sempre: devolve uma saudação simples
@@ -193,6 +194,7 @@ async function cacheHomeMessage(
   message: string,
   state: string,
   date: string,
+  action?: { label: string; href: string },
 ) {
   try {
     await admin
@@ -200,7 +202,7 @@ async function cacheHomeMessage(
       .update({
         context: {
           ...context,
-          maya_home_message: { message, state, date, generatedAt: new Date().toISOString() },
+          maya_home_message: { message, state, date, generatedAt: new Date().toISOString(), action },
         },
       })
       .eq("user_id", userId);
@@ -220,7 +222,7 @@ async function regenerateHomeMessage(opts: {
   firstName: string;
   context: Record<string, unknown>;
   currentActionState: ActiveActionState | null;
-}): Promise<{ message: string; state: string }> {
+}): Promise<{ message: string; state: string; action?: { label: string; href: string } }> {
   const { admin, userId, userTz, today, currentHour, firstName, context, currentActionState } = opts;
   const greeting = currentHour < 12 ? "Bom dia" : currentHour < 18 ? "Boa tarde" : "Boa noite";
 
@@ -269,16 +271,25 @@ async function regenerateHomeMessage(opts: {
   // ── Ação da Maya (Jarvis): a ativa já veio reconciliada do GET; se não há, propõe ──
   let activeAction: ActiveActionState | null = currentActionState ?? null;
   if (!activeAction) {
-    const anchor = pickActionAnchor(allSignals, {
-      hasTodayCheckIn,
-      recentMoodNegative: persona?.recentMoodNegative === true,
-    });
+    // Cooldown de 7 dias: âncoras usadas recentemente ficam de fora, para a Maya
+    // não repetir a mesma ação todo dia.
+    const recentKinds = await getRecentActionKinds(admin, userId, new Date(Date.now() - 7 * 86400000).toISOString());
+    const anchor = pickActionAnchor(allSignals, { hasTodayCheckIn, exclude: recentKinds });
     if (anchor) {
       const inserted = await proposeAction(admin, userId, anchor, today);
       if (inserted) {
         activeAction = { actionText: anchor.actionText, rationale: anchor.rationale, anchorKind: anchor.anchorKind, mode: "propose" };
       }
     }
+  }
+
+  // ── CTA da ação: leva direto ao MÓDULO do app correspondente. Em "celebrate"
+  // (ação feita) não há CTA de módulo — volta ao padrão "Conversar com a Maya". ──
+  const lang = (context.language as string) || "pt";
+  let action: { label: string; href: string } | undefined;
+  if (activeAction && activeAction.mode !== "celebrate") {
+    const cta = actionCta(activeAction.anchorKind);
+    action = { label: tUser(lang, cta.labelKey), href: cta.href };
   }
 
   // ── Build MayaInput (fonte única: mesma persona/contexto do chat) ──
@@ -343,12 +354,12 @@ async function regenerateHomeMessage(opts: {
   }
 
   // ── Cache ──
-  await cacheHomeMessage(admin, userId, context, message, state, today);
+  await cacheHomeMessage(admin, userId, context, message, state, today, action);
 
   // Log if fallback was used (helps monitoring)
   if (usedFallback) {
     console.log(`[home-message] Used fallback for user ${userId.slice(0, 8)}`);
   }
 
-  return { message, state };
+  return { message, state, action };
 }
