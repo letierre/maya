@@ -49,6 +49,8 @@ interface PlanningCompanionProps {
   areasWithTasks: string[];
   existingTasksByArea: (area: string) => ExistingTask[];
   areaPhotos: Record<string, string>;
+  weekLabel?: string;
+  weekRelative?: string;
   onRequestCompanion: () => void;
   onSuggestArea: (area: string) => Promise<AreaSuggestion | null>;
   onSendMessage: (text: string, history: { role: "user" | "assistant"; content: string }[]) => Promise<string>;
@@ -74,6 +76,8 @@ export function PlanningCompanion({
   areasWithTasks,
   existingTasksByArea,
   areaPhotos,
+  weekLabel,
+  weekRelative,
   onRequestCompanion,
   onSendMessage,
   onAddTask,
@@ -189,6 +193,23 @@ export function PlanningCompanion({
   // ── Render: sessão guiada (fluxo linear) ───────────────────────────
   return (
     <div style={{ marginBottom: 20 }}>
+      {/* Indicador da semana que está sendo planejada */}
+      {weekLabel && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+          <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#9e96b5" }}>
+            📅 {t("plc_planejando")}
+          </span>
+          <span style={{ padding: "3px 10px", borderRadius: 9999, background: "rgba(124,92,255,0.12)", border: "1px solid rgba(124,92,255,0.25)", color: "#d0c8e8", fontSize: 11, fontWeight: 600 }}>
+            {weekLabel}
+          </span>
+          {weekRelative && (
+            <span style={{ padding: "2px 9px", borderRadius: 9999, background: "rgba(94,234,212,0.1)", color: "#5EEAD4", fontSize: 10, fontWeight: 700 }}>
+              {weekRelative}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Maya header + saudação */}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 8 }}>
         <div style={{ position: "relative" }}>

@@ -62,6 +62,18 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }, [currentWeekStart]);
 
+  // Rótulo relativo da semana em planejamento (esta / próxima / passada)
+  const planningWeekRelative = useMemo(() => {
+    const today = new Date();
+    const mon = new Date(today); mon.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    const todayMonday = `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, "0")}-${String(mon.getDate()).padStart(2, "0")}`;
+    const diff = Math.round((new Date(currentWeekStart + "T12:00:00").getTime() - new Date(todayMonday + "T12:00:00").getTime()) / 604800000);
+    if (diff === 0) return t("ag_esta_semana");
+    if (diff === 1) return t("ag_proxima_semana");
+    if (diff === -1) return t("ag_semana_passada");
+    return "";
+  }, [currentWeekStart, t]);
+
   // Add task form
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskArea, setNewTaskArea] = useState("saude");
@@ -597,6 +609,8 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
           companionData={companionData}
           loading={companionLoading}
           firstName={firstName}
+          weekLabel={weekRange(currentWeekStart)}
+          weekRelative={planningWeekRelative}
           stones={[currentPlan?.main_focus, currentPlan?.main_focus_2, currentPlan?.main_focus_3]}
           areasWithTasks={LIFE_AREAS.filter(a => (taskTotalByArea[a] || 0) > 0)}
           existingTasksByArea={(area: string) => {
