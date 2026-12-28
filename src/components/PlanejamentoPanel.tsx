@@ -1212,11 +1212,13 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
       )}
       <style>{`@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }`}</style>
 
-      {/* FAB */}
-      <button type="button" onClick={() => { setNewTaskDay(selectedDay); setShowAddTask(true); }}
-        style={{ position: "fixed", bottom: 84, right: 20, zIndex: 40, width: 56, height: 56, borderRadius: "50%", background: "#7C5CFF", border: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 20px rgba(124,92,255,0.4)" }}>
-        <Plus size={24} color="#fff" />
-      </button>
+      {/* FAB — só no modo visualizar; no planejar a conversa com a Maya assume */}
+      {planningMode !== "plan" && (
+        <button type="button" onClick={() => { setNewTaskDay(selectedDay); setShowAddTask(true); }}
+          style={{ position: "fixed", bottom: 84, right: 20, zIndex: 40, width: 56, height: 56, borderRadius: "50%", background: "#7C5CFF", border: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 20px rgba(124,92,255,0.4)" }}>
+          <Plus size={24} color="#fff" />
+        </button>
+      )}
 
       {/* Add Task Sheet */}
       {showAddTask && (

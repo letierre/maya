@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useMemo, useCallback, type CSSProperties } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef, type CSSProperties } from "react";
 import {
   Send, Plus, Check, Loader2, Compass, Pencil, Camera, ChevronDown,
+  MessageCircle, X,
 } from "lucide-react";
 import { MayaAvatar } from "@/components/MayaAvatar";
 import { AREA_CONFIG, AREA_ICON_IMAGES, LIFE_AREAS } from "@/lib/planejamento-constants";
@@ -95,6 +96,14 @@ export function PlanningCompanion({
   const [chatMessages, setChatMessages] = useState<{ role: "user" | "maya"; text: string }[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatSending, setChatSending] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  // Mantém o scroll no fim da conversa (nova mensagem / abrir painel)
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [chatMessages, chatSending, chatOpen]);
 
   // Áreas ainda sem nenhuma tarefa nesta semana
   const emptyAreas = useMemo(
@@ -309,15 +318,69 @@ export function PlanningCompanion({
         {applyingAll ? t("plc_montando") : t("plc_montar_plano")}
       </button>
 
-      {/* Responder à Maya */}
-      <div style={{ marginBottom: 16 }}>
-        {chatMessages.length > 0 && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
-            {chatMessages.map((m, i) => (
+      {/* Reanalisar */}
+      <div style={{ textAlign: "center", marginTop: 20, marginBottom: 8 }}>
+        <button type="button" onClick={onRequestCompanion} disabled={loading}
+          style={{
+            display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 22px",
+            borderRadius: 12, border: "1px solid rgba(124,92,255,0.2)",
+            background: "rgba(124,92,255,0.04)", color: "#A78BFA", fontSize: 12, fontWeight: 600,
+            cursor: loading ? "not-allowed" : "pointer", fontFamily: "inherit",
+            opacity: loading ? 0.5 : 1, transition: "all .15s ease",
+          }}>
+          <Send size={14} />
+          {t("plc_revise_plano")}
+        </button>
+      </div>
+
+      {/* Backdrop do chat (some ao abrir; toque fecha) */}
+      <div onClick={() => setChatOpen(false)} style={{
+        position: "fixed", inset: 0, zIndex: 105,
+        background: "rgba(0,0,0,0.5)",
+        opacity: chatOpen ? 1 : 0,
+        pointerEvents: chatOpen ? "auto" : "none",
+        transition: "opacity .3s ease",
+      }} />
+
+      {/* Painel do chat da Maya estrategista — desliza da esquerda */}
+      <div style={{
+        position: "fixed", top: 0, left: 0, bottom: 0,
+        width: "min(88vw, 400px)", zIndex: 110,
+        background: "#151520", borderRight: "1px solid rgba(167,139,250,0.15)",
+        boxShadow: chatOpen ? "8px 0 40px rgba(0,0,0,0.5)" : "none",
+        transform: chatOpen ? "translateX(0)" : "translateX(-105%)",
+        transition: "transform .32s cubic-bezier(.22,.9,.24,1)",
+        display: "flex", flexDirection: "column",
+        pointerEvents: chatOpen ? "auto" : "none",
+      }}>
+        {/* Header */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderBottom: "1px solid rgba(167,139,250,0.1)" }}>
+          <MayaAvatar state="hero" size={36} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#e0d6ff" }}>Maya</p>
+            <p style={{ margin: 0, fontSize: 10, color: "#9e96b5" }}>{t("plc_estrategista")}</p>
+          </div>
+          <button type="button" onClick={() => setChatOpen(false)}
+            style={{ background: "none", border: 0, color: "#9e96b5", cursor: "pointer", padding: 4 }}>
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Mensagens */}
+        <div ref={chatScrollRef} style={{
+          flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch",
+          padding: "14px 16px", display: "flex", flexDirection: "column", gap: 8,
+        }}>
+          {chatMessages.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 12, color: "#6a657a", lineHeight: 1.5, textAlign: "center", paddingTop: 20 }}>
+              {t("plc_chat_vazio")}
+            </p>
+          ) : (
+            chatMessages.map((m, i) => (
               <div key={i} style={{
                 alignSelf: m.role === "user" ? "flex-end" : "flex-start",
                 maxWidth: "85%",
-                background: m.role === "user" ? "rgba(124,92,255,0.16)" : "#151520",
+                background: m.role === "user" ? "rgba(124,92,255,0.16)" : "#1a1530",
                 border: m.role === "user" ? "1px solid rgba(124,92,255,0.25)" : "1px solid rgba(167,139,250,0.1)",
                 borderRadius: 14, padding: "10px 12px",
               }}>
@@ -325,17 +388,18 @@ export function PlanningCompanion({
                   {m.text}
                 </p>
               </div>
-            ))}
-            {chatSending && (
-              <div style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 6, color: "#6a657a", fontSize: 12 }}>
-                <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
-                {t("plc_escrevendo")}
-              </div>
-            )}
-          </div>
-        )}
+            ))
+          )}
+          {chatSending && (
+            <div style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 6, color: "#6a657a", fontSize: 12 }}>
+              <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
+              {t("plc_escrevendo")}
+            </div>
+          )}
+        </div>
 
-        <div style={{ display: "flex", gap: 8 }}>
+        {/* Input */}
+        <div style={{ display: "flex", gap: 8, padding: "12px 16px", borderTop: "1px solid rgba(167,139,250,0.1)" }}>
           <input
             value={chatInput}
             onChange={(e) => setChatInput(e.target.value)}
@@ -358,20 +422,21 @@ export function PlanningCompanion({
         </div>
       </div>
 
-      {/* Reanalisar */}
-      <div style={{ textAlign: "center", marginTop: 20, marginBottom: 8 }}>
-        <button type="button" onClick={onRequestCompanion} disabled={loading}
-          style={{
-            display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 22px",
-            borderRadius: 12, border: "1px solid rgba(124,92,255,0.2)",
-            background: "rgba(124,92,255,0.04)", color: "#A78BFA", fontSize: 12, fontWeight: 600,
-            cursor: loading ? "not-allowed" : "pointer", fontFamily: "inherit",
-            opacity: loading ? 0.5 : 1, transition: "all .15s ease",
-          }}>
-          <Send size={14} />
-          {t("plc_revise_plano")}
-        </button>
-      </div>
+      {/* Botão flutuante que abre/fecha o chat (era o "+") */}
+      <button
+        type="button"
+        onClick={() => setChatOpen((v) => !v)}
+        title={t("plc_responda")}
+        style={{
+          position: "fixed", bottom: 84, right: 20, zIndex: 120,
+          width: 56, height: 56, borderRadius: "50%", border: 0, cursor: "pointer",
+          background: "linear-gradient(135deg, #7C5CFF, #A78BFA)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          boxShadow: "0 4px 20px rgba(124,92,255,0.4)",
+        }}
+      >
+        {chatOpen ? <X size={24} color="#fff" /> : <MessageCircle size={24} color="#fff" />}
+      </button>
 
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
