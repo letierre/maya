@@ -594,6 +594,7 @@ REGRAS (a progressão importa):
       case "propose":
         return `## AÇÃO PARA PROPOR HOJE (prioridade máxima)
 Você está propondo à pessoa a ação: "${a.actionText}"${why}.
+- Esta ação AINDA NÃO foi feita. NUNCA diga que a pessoa já a fez ("você caminhou", "você treinou") — você está PROPONDO, não confirmando um fato consumado.
 - Entregue esta ação com naturalidade e calor, específica e pequena, terminando numa pergunta sim/não.
 - É UMA ação só — não empilhe outras.
 - NÃO proponha esforço físico se a pessoa estiver cansada/exausta, dormiu mal ou sinalizou estar doente. A ação acima já foi escolhida respeitando isso.
@@ -606,7 +607,8 @@ Você propôs: "${a.actionText}"${why}. Os dados do app mostram que a pessoa FEZ
 - Se fizer sentido, sugira com leveza o próximo passo, sem empilhar cobranças.`;
       case "remind":
         return `## AÇÃO PENDENTE — UM LEMBRETE SUAVE (prioridade máxima)
-Você propôs: "${a.actionText}"${why}. Isso ainda não apareceu nos dados.
+Você propôs: "${a.actionText}"${why}. Isso ainda NÃO apareceu nos dados — a pessoa NÃO fez.
+- NUNCA afirme que a pessoa já fez (não diga "você caminhou", "você correu", "que bom que fez"). Fale como algo PENDENTE, nunca como algo concluído.
 - Faça UM lembrete suave, com saída: sem cobrança, sem culpa, sem perguntar "você fez?".
 - Ofereça reajustar se não deu certo (se não rolou, tudo bem — quer adaptar pra algo menor?).`;
       case "continue":

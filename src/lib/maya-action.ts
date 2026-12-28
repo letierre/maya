@@ -292,8 +292,8 @@ export async function reconcileActiveAction(
     if (!active) return { changed: false, state: null };
 
     const a = active as MayaActionRow;
-    const fromDate = a.proposed_date || a.target_date || today;
-    const done = await detectActionDone(admin, userId, a.anchor_kind, fromDate, today, tz);
+    const proposedDate = a.proposed_date || a.target_date || today;
+    const done = await detectActionDone(admin, userId, a.anchor_kind, proposedDate, today, tz);
     const base = { actionText: a.action_text, rationale: a.rationale ?? "", anchorKind: a.anchor_kind };
 
     if (done) {
@@ -304,19 +304,31 @@ export async function reconcileActiveAction(
       return { changed: true, state: { ...base, mode: "celebrate" } };
     }
 
-    const daysSince = diffDays(fromDate, today);
-    if (daysSince >= 1) {
+    // A cadência de follow-up é governada pelo DIA do último acompanhamento
+    // (`target_date`), não pela data da proposta. Inicialmente `target_date` é a
+    // data da proposta; a cada lembrete avança para "hoje". Assim o lembrete
+    // "gruda" o dia inteiro (a home não troca a fala 2× no mesmo dia) e a ação só
+    // é liberada (missed) no dia SEGUINTE ao lembrete.
+    const lastFollowupDate = a.target_date || proposedDate;
+    const daysSinceFollowup = diffDays(lastFollowupDate, today);
+    if (daysSinceFollowup >= 1) {
       if (a.followup_count >= 1) {
-        // Já lembrou 1x — solta. Devolve state null para a home propor a próxima (se houver sinal).
+        // Já lembrou 1x e passou um dia inteiro — solta. Devolve state null para a
+        // home propor a próxima (se houver sinal).
         await admin.from("maya_actions").update({ status: "missed", updated_at: new Date().toISOString() }).eq("id", a.id);
         return { changed: true, state: null };
       }
-      // Primeiro lembrete (única vez), sem cobrança.
-      await admin.from("maya_actions").update({ followup_count: 1, updated_at: new Date().toISOString() }).eq("id", a.id);
+      // Primeiro lembrete (única vez), sem cobrança. `target_date` passa a ser hoje
+      // para o lembrete permanecer até o dia seguinte (sem soltar na próxima abertura).
+      await admin
+        .from("maya_actions")
+        .update({ followup_count: 1, target_date: today, updated_at: new Date().toISOString() })
+        .eq("id", a.id);
       return { changed: true, state: { ...base, mode: "remind" } };
     }
 
-    // Mesmo dia, ainda não feito → continua apoiando a MESMA ação (sem propor outra).
+    // Mesmo dia (da proposta ou do último lembrete), ainda não feito → continua
+    // apoiando a MESMA ação (sem propor outra).
     return { changed: false, state: { ...base, mode: "continue" } };
   } catch (err) {
     // Tabela ainda não criada (migration 082) ou erro de query → degrada sem ação.
