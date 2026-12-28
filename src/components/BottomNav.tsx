@@ -7,7 +7,7 @@ import { Home, BarChart3, CalendarDays, User } from "lucide-react";
 import { MayaAvatar } from "@/components/MayaAvatar";
 import { useTranslation } from "@/lib/useTranslation";
 import { withinNextDay } from "@/lib/utils";
-import { onRunLockChanged } from "@/lib/care-events";
+import { onRunLockChanged, onPlanningModeChanged } from "@/lib/care-events";
 
 const NAV_ITEMS: { href: string; icon: React.ComponentType<{ size?: number }> | null; label?: string; labelKey?: string; slug: string }[] = [
   { href: "/dashboard",    icon: Home,        labelKey: "nav_inicio",  slug: "dashboard" },
@@ -41,9 +41,12 @@ export function BottomNav() {
   const [hasNudge, setHasNudge] = useState(false);
   const [subAttention, setSubAttention] = useState(false);
   const [runLocked, setRunLocked] = useState(false);
+  const [planningFocus, setPlanningFocus] = useState(false);
 
   // Corrida rodando em 1º plano trava a tela — esconde a barra de navegação.
   useEffect(() => onRunLockChanged(setRunLocked), []);
+  // Modo Planejar ativo — esconde a barra para reduzir distrações.
+  useEffect(() => onPlanningModeChanged(setPlanningFocus), []);
 
   // Check for unread Maya nudge
   useEffect(() => {
@@ -63,6 +66,8 @@ export function BottomNav() {
 
   // Corrida rodando em 1º plano → trava a navegação (evita sair sem querer)
   if (runLocked) return null;
+  // Modo Planejar ativo → sem barra de navegação (foco no planejamento)
+  if (planningFocus) return null;
   // Hide on full-screen experiences
   if (HIDE_ON.includes(pathname)) return null;
   // Editor do check-in (histórico) também é fullscreen

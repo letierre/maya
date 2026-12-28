@@ -35,6 +35,23 @@ export function onRunLockChanged(cb: (locked: boolean) => void): () => void {
   return () => window.removeEventListener(RUN_LOCK_CHANGED, handler);
 }
 
+export const PLANNING_MODE_CHANGED = "maya:planning-mode-changed";
+
+/** Avisa a BottomNav global que o modo Planejar está ativo (esconde a navegação
+ *  para reduzir distrações) ou inativo (volta a exibir). */
+export function emitPlanningModeChanged(active: boolean) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<{ active: boolean }>(PLANNING_MODE_CHANGED, { detail: { active } }));
+}
+
+/** Registra um listener que recebe o estado do modo Planejar; devolve a limpeza. */
+export function onPlanningModeChanged(cb: (active: boolean) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handler = (e: Event) => cb((e as CustomEvent<{ active: boolean }>).detail?.active === true);
+  window.addEventListener(PLANNING_MODE_CHANGED, handler);
+  return () => window.removeEventListener(PLANNING_MODE_CHANGED, handler);
+}
+
 // ── Fala da Maya (home) obsoleta ─────────────────────────────────────────
 
 // Quando um check-in é salvo/editado, o cache da fala da home é invalidado no

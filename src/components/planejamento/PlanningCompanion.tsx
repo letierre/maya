@@ -97,6 +97,8 @@ export function PlanningCompanion({
   const [chatInput, setChatInput] = useState("");
   const [chatSending, setChatSending] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [collapsedFeedback, setCollapsedFeedback] = useState(false);
+  const [collapsedPatterns, setCollapsedPatterns] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
   // Mantém o scroll no fim da conversa (nova mensagem / abrir painel)
@@ -205,8 +207,9 @@ export function PlanningCompanion({
       {/* Indicador da semana que está sendo planejada */}
       {weekLabel && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-          <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#9e96b5" }}>
-            📅 {t("plc_planejando")}
+          <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#9e96b5", display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#7C5CFF", animation: "pulseDot 1.6s ease-out infinite" }} />
+            {t("plc_planejando")}
           </span>
           <span style={{ padding: "3px 10px", borderRadius: 9999, background: "rgba(124,92,255,0.12)", border: "1px solid rgba(124,92,255,0.25)", color: "#d0c8e8", fontSize: 11, fontWeight: 600 }}>
             {weekLabel}
@@ -239,31 +242,41 @@ export function PlanningCompanion({
         )}
       </div>
 
-      {/* Análise estratégica */}
+      {/* Análise estratégica (recolhível) */}
       {companionData.strategicFeedback && (
         <div style={{
           background: "linear-gradient(135deg, rgba(124,92,255,0.06) 0%, rgba(94,234,212,0.04) 100%)",
           borderRadius: 16, border: "1px solid rgba(124,92,255,0.1)", padding: "14px 16px", marginBottom: 16,
         }}>
-          <p style={{ ...sectionLabel, marginBottom: 8 }}>🧠 {t("plc_feedback_semanas")}</p>
-          <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "#d0c8e8", lineHeight: 1.55 }}>
-            {companionData.strategicFeedback}
-          </p>
+          <div onClick={() => setCollapsedFeedback(v => !v)} style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+            <p style={{ ...sectionLabel, margin: 0, flex: 1 }}>🧠 {t("plc_feedback_semanas")}</p>
+            <ChevronDown size={16} style={{ color: "#6a657a", flexShrink: 0, transform: collapsedFeedback ? "rotate(-90deg)" : "none", transition: "transform .15s ease" }} />
+          </div>
+          {!collapsedFeedback && (
+            <p style={{ margin: "10px 0 0", fontSize: 13, fontWeight: 500, color: "#d0c8e8", lineHeight: 1.55 }}>
+              {companionData.strategicFeedback}
+            </p>
+          )}
         </div>
       )}
 
-      {/* Padrões identificados */}
+      {/* Padrões identificados (recolhível) */}
       {companionData.patterns && companionData.patterns.length > 0 && (
         <div style={{
           background: "rgba(94,234,212,0.05)", borderRadius: 16,
           border: "1px solid rgba(94,234,212,0.12)", padding: "14px 16px", marginBottom: 16,
         }}>
-          <p style={{ ...sectionLabel, color: "#5EEAD4" }}>📊 {t("plc_padroes")}</p>
-          <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
-            {companionData.patterns.map((p, i) => (
-              <li key={i} style={{ fontSize: 12.5, color: "#d0c8e8", lineHeight: 1.5 }}>{p}</li>
-            ))}
-          </ul>
+          <div onClick={() => setCollapsedPatterns(v => !v)} style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+            <p style={{ ...sectionLabel, color: "#5EEAD4", margin: 0, flex: 1 }}>📊 {t("plc_padroes")}</p>
+            <ChevronDown size={16} style={{ color: "#6a657a", flexShrink: 0, transform: collapsedPatterns ? "rotate(-90deg)" : "none", transition: "transform .15s ease" }} />
+          </div>
+          {!collapsedPatterns && (
+            <ul style={{ margin: "10px 0 0", paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
+              {companionData.patterns.map((p, i) => (
+                <li key={i} style={{ fontSize: 12.5, color: "#d0c8e8", lineHeight: 1.5 }}>{p}</li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
@@ -438,7 +451,7 @@ export function PlanningCompanion({
         {chatOpen ? <X size={24} color="#fff" /> : <MessageCircle size={24} color="#fff" />}
       </button>
 
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } } @keyframes pulseDot { 0% { box-shadow: 0 0 0 0 rgba(124,92,255,0.55); } 70% { box-shadow: 0 0 0 8px rgba(124,92,255,0); } 100% { box-shadow: 0 0 0 0 rgba(124,92,255,0); } }`}</style>
     </div>
   );
 }

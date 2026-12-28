@@ -6,6 +6,7 @@ import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Plus, Star, ChevronDown, Clock, X, Check } from "lucide-react";
 import { toast } from "sonner";
 import { celebrate } from "@/lib/celebrate";
+import { emitPlanningModeChanged } from "@/lib/care-events";
 import { filterActiveAgenda } from "@/lib/agenda-repeat";
 import { compressImage } from "@/lib/photo-storage";
 import type { TaskArea, AreaSuggestion } from "@/types";
@@ -385,6 +386,13 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     if (planningMode === "plan" && !loading) requestCompanion();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planningMode, loading, currentWeekStart]);
+
+  // Avisa a BottomNav global para sumir enquanto o modo Planejar está ativo
+  // (menos distração) e voltar ao sair/mudar de hub.
+  useEffect(() => {
+    emitPlanningModeChanged(planningMode === "plan");
+    return () => emitPlanningModeChanged(false);
+  }, [planningMode]);
 
   const requestAreaSuggestion = async (area: string): Promise<AreaSuggestion | null> => {
     try {
