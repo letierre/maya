@@ -272,7 +272,7 @@ function FeelingStep({ initialValue, initialMoodTags, gender, name, onChange, on
               boxShadow: active ? "0 3px 10px -2px oklch(0.5 0.12 270 / .55)" : "none",
             }}>
               <span style={{ fontSize: 15, lineHeight: 1, flexShrink: 0 }}>{chip.emoji}</span>
-              <span style={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              <span style={{ flex: 1, minWidth: 0, textAlign: "left", lineHeight: 1.15, overflowWrap: "break-word" }}>
                 {getMoodLabel(chip, gender)}
               </span>
             </button>

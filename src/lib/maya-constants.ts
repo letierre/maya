@@ -8,6 +8,7 @@
 export const NEGATIVE_MOODS = new Set([
   "ansiosa", "triste", "cansada", "sobrecarregada", "irritada", "frustrada",
   "estressada", "raiva", "culpada", "solitaria", "exausta", "entediada", "desanimada",
+  "medo", "doente",
 ]);
 
 // Sono: qualidade < 3 OU duração < 360min (6h) = dormiu mal.

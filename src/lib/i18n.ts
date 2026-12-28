@@ -1620,6 +1620,13 @@ const translations: Record<Lang, Record<string, string>> = {
     mood_entediada: "Entediada",
     mood_solitario: "Solitário",
     mood_solitaria: "Solitária",
+    mood_frustrado: "Frustrado",
+    mood_frustrada: "Frustrada",
+    mood_medo: "Com medo",
+    mood_doente: "Doente",
+    mood_doente_f: "Doente",
+    mood_orgulhoso: "Orgulhoso",
+    mood_orgulhosa: "Orgulhosa",
 
     // Histórico
     hist_progress: "Seu progresso",
@@ -4472,6 +4479,13 @@ const translations: Record<Lang, Record<string, string>> = {
     mood_entediada: "Aburrida",
     mood_solitario: "Solitario",
     mood_solitaria: "Solitaria",
+    mood_frustrado: "Frustrado",
+    mood_frustrada: "Frustrada",
+    mood_medo: "Con miedo",
+    mood_doente: "Enfermo",
+    mood_doente_f: "Enferma",
+    mood_orgulhoso: "Orgulloso",
+    mood_orgulhosa: "Orgullosa",
 
     // Histórico
     hist_progress: "Tu progreso",
@@ -7324,6 +7338,13 @@ const translations: Record<Lang, Record<string, string>> = {
     mood_entediada: "Bored",
     mood_solitario: "Lonely",
     mood_solitaria: "Lonely",
+    mood_frustrado: "Frustrated",
+    mood_frustrada: "Frustrated",
+    mood_medo: "Afraid",
+    mood_doente: "Sick",
+    mood_doente_f: "Sick",
+    mood_orgulhoso: "Proud",
+    mood_orgulhosa: "Proud",
 
     // Histórico
     hist_progress: "Your progress",

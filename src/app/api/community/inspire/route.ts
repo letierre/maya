@@ -27,7 +27,7 @@ export async function GET() {
   const L = (key: string) => tUser(lang, key);
 
   // Determine mood sentiment
-  const negativeSet = new Set(["triste", "ansiosa", "cansada", "sobrecarregada", "irritada", "desanimada", "estressada", "raiva", "culpada"]);
+  const negativeSet = new Set(["triste", "ansiosa", "cansada", "sobrecarregada", "irritada", "desanimada", "estressada", "raiva", "culpada", "frustrada", "medo"]);
   const hasNegative = recentMoods.some(m => negativeSet.has(m));
 
   // Fetch candidate posts
