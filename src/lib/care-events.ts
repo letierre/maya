@@ -48,9 +48,15 @@ export function markMayaHomeStale() {
   mayaHomeStale = true;
 }
 
-export function consumeMayaHomeStale(): boolean {
+// Peek idempotente — seguro em initializer de useState, que no React 19 pode
+// rodar mais de uma vez num render descartado (transição/Suspense). NÃO reseta:
+// se o initializer rodar 2×, deve devolver o MESMO valor nas duas. O reset fica
+// por conta de resetMayaHomeStale(), chamado 1× após o commit.
+export function peekMayaHomeStale(): boolean {
   if (typeof window === "undefined") return false;
-  const v = mayaHomeStale;
+  return mayaHomeStale;
+}
+
+export function resetMayaHomeStale() {
   mayaHomeStale = false;
-  return v;
 }

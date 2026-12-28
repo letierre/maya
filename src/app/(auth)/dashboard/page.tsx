@@ -34,7 +34,7 @@ import { MetasSemanaCard, type Goal } from "@/components/MetasSemanaCard";
 import { CheckinProgress } from "@/components/CheckinProgress";
 import { InsightsCarousel } from "@/components/InsightsCarousel";
 import { CareList } from "@/components/CareList";
-import { onCareDataChanged, consumeMayaHomeStale } from "@/lib/care-events";
+import { onCareDataChanged, peekMayaHomeStale, resetMayaHomeStale } from "@/lib/care-events";
 import { TrialBanner, SubscriptionNotice } from "@/components/SubscriptionStatus";
 import type { CheckIn, SleepLog, WeeklyTask } from "@/types";
 
@@ -92,7 +92,10 @@ export default function DashboardPage() {
 
   // Se um check-in foi salvo/editado, a fala da home está obsoleta: mostra
   // "carregando" (skeleton) em vez de piscar a fala antiga e trocar em seguida.
-  const [homeStale] = useState(() => consumeMayaHomeStale());
+  // peek (idempotente) no initializer; o reset roda 1× após o commit — assim o
+  // sinal não se perde se o React descartar um primeiro render (transição).
+  const [homeStale] = useState(() => peekMayaHomeStale());
+  useEffect(() => { resetMayaHomeStale(); }, []);
 
   // Core state
   const [loading, setLoading] = useState(snap == null);
