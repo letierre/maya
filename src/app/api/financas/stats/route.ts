@@ -50,22 +50,30 @@ export async function GET(req: NextRequest) {
 
   if (allError) return NextResponse.json({ error: allError.message }, { status: 500 });
 
+  let saldoInicial = 0;
   let receitasAcumuladas = 0;
   let despesasAcumuladas = 0;
   for (const t of (allData ?? [])) {
     const amount = Number(t.amount) || 0;
+    const signed = t.type === "receita" ? amount : -amount;
+    if ((t.date as string) < start) saldoInicial += signed;
     if (t.type === "receita") receitasAcumuladas += amount;
     else despesasAcumuladas += amount;
   }
 
-  // A linha de "entradas" do gráfico de tendência mostra apenas a receita real
-  // de cada mês — a sobra não entra nela, senão o mesmo valor aparece no mês em
-  // que foi recebido e de novo nos meses seguintes (acúmulo que distorce o gráfico).
-  const months = Array.from(totals.entries()).map(([month, v]) => ({
-    month,
-    receitas: v.receitas,
-    despesas: v.despesas,
-  }));
+  // Linha de saldo (estoque): quanto o usuário tinha ao fim de cada mês. É uma
+  // série própria — não entra na linha de entradas, que mostra só a receita real
+  // do mês (senão a sobra apareceria duas vezes, inflando o gráfico).
+  let running = saldoInicial;
+  const months = Array.from(totals.entries()).map(([month, v]) => {
+    running += v.receitas - v.despesas;
+    return {
+      month,
+      receitas: v.receitas,
+      despesas: v.despesas,
+      saldo: Math.round(running * 100) / 100,
+    };
+  });
 
   return NextResponse.json({ months, saldo_acumulado: receitasAcumuladas - despesasAcumuladas });
 }

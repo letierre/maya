@@ -248,7 +248,7 @@ const tabItems: { id: Tab; key: string; icon: React.ComponentType<{ size?: numbe
   { id: "assistant", key: "fin_tab_assistente", icon: Sparkles },
 ];
 
-type MonthStat = { month: string; receitas: number; despesas: number };
+type MonthStat = { month: string; receitas: number; despesas: number; saldo: number };
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
@@ -311,14 +311,17 @@ function TrendChart({ months, lang }: { months: MonthStat[]; lang: Lang }) {
   const W = 320, H = 150, PT = 12, PB = 20, PL = 10, PR = 10;
   const n = months.length;
   const plotH = H - PT - PB;
-  const inc = (m: MonthStat) => Math.max(0, m.receitas);
-  const max = Math.max(1, ...months.map((m) => Math.max(m.despesas, inc(m))));
+  // Escala cobre do menor valor (o saldo pode ficar negativo) ao maior.
+  const min = Math.min(0, ...months.flatMap((m) => [m.despesas, m.receitas, m.saldo]));
+  const max = Math.max(1, ...months.flatMap((m) => [m.despesas, m.receitas, m.saldo]));
   const px = (i: number) => (n === 1 ? W / 2 : PL + (i / (n - 1)) * (W - PL - PR));
-  const py = (v: number) => PT + (1 - v / max) * plotH;
+  const py = (v: number) => PT + (1 - (v - min) / (max - min)) * plotH;
   const base = PT + plotH;
+  const zeroY = py(0);
 
   const expPts = months.map((m, i) => `${px(i)},${py(m.despesas)}`);
-  const incPts = months.map((m, i) => `${px(i)},${py(inc(m))}`);
+  const incPts = months.map((m, i) => `${px(i)},${py(m.receitas)}`);
+  const saldoPts = months.map((m, i) => `${px(i)},${py(m.saldo)}`);
   const area = `M ${px(0)},${base} L ${expPts.join(" L ")} L ${px(n - 1)},${base} Z`;
 
   return (
@@ -334,14 +337,19 @@ function TrendChart({ months, lang }: { months: MonthStat[]; lang: Lang }) {
           const gy = PT + f * plotH;
           return <line key={f} x1="0" x2={W} y1={gy} y2={gy} stroke="rgba(167,139,250,0.08)" strokeWidth="1" />;
         })}
+        <line x1="0" x2={W} y1={zeroY} y2={zeroY} stroke="rgba(255,255,255,0.14)" strokeWidth="1" strokeDasharray="3 3" />
         <path d={area} fill="url(#trendArea)" />
         <polyline points={expPts.join(" ")} fill="none" stroke={RED} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-        <polyline points={incPts.join(" ")} fill="none" stroke={GREEN} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" opacity="0.75" />
+        <polyline points={incPts.join(" ")} fill="none" stroke={GREEN} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        <polyline points={saldoPts.join(" ")} fill="none" stroke={ACCENT} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
         {months.map((m, i) => (
           <circle key={m.month} cx={px(i)} cy={py(m.despesas)} r="2.5" fill={RED} />
         ))}
         {months.map((m, i) => (
-          <circle key={`inc-${m.month}`} cx={px(i)} cy={py(inc(m))} r="2" fill={GREEN} opacity="0.9" />
+          <circle key={`inc-${m.month}`} cx={px(i)} cy={py(m.receitas)} r="2" fill={GREEN} opacity="0.9" />
+        ))}
+        {months.map((m, i) => (
+          <circle key={`saldo-${m.month}`} cx={px(i)} cy={py(m.saldo)} r="2.5" fill={ACCENT} />
         ))}
         {months.map((m, i) => (
           <text key={m.month} x={px(i)} y={H - 6} textAnchor="middle" fontSize="9" fill={TEXT_SEC}>
@@ -748,6 +756,10 @@ export default function FinancasPage() {
                     <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
                       <span style={{ width: 8, height: 8, borderRadius: "50%", background: GREEN }} />
                       {tFn(lang, "fin_entradas")}
+                    </span>
+                    <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
+                      <span style={{ width: 8, height: 8, borderRadius: "50%", background: ACCENT }} />
+                      {tFn(lang, "fin_saldo")}
                     </span>
                   </div>
                   <TrendChart months={stats} lang={lang} />
