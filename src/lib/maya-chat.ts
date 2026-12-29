@@ -68,7 +68,11 @@ export async function chatLLM(
       body: JSON.stringify({
         model: MAYA_MODEL,
         max_tokens: maxTokens,
-        ...(!isThinkingModel(MAYA_MODEL) ? { temperature: 0.7 } : {}),
+        // Claude 5 "pensa" por padrão e os tokens de thinking saem do MESMO
+        // `max_tokens` — truncava a resposta do chat no meio (stop_reason
+        // "max_tokens"). Desativamos o thinking para a conversa ser rápida e
+        // completa (Sonnet 5 rejeita temperature != 1 de qualquer forma).
+        ...(isThinkingModel(MAYA_MODEL) ? { thinking: { type: "disabled" } } : { temperature: 0.7 }),
         system,
         messages: anthropicMessages,
       }),

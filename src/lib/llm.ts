@@ -52,6 +52,12 @@ export async function callLLM(
       body: JSON.stringify({
         model,
         max_tokens: maxTokens,
+        // Claude 5 (Sonnet/Opus/Fable) "pensa" por padrão, e os tokens de thinking
+        // saem do MESMO `max_tokens` — com orçamento pequeno, a resposta visível é
+        // truncada no meio (stop_reason "max_tokens"). Desativamos o thinking para
+        // superfícies de fala rápida; Sonnet 5 rejeita temperature != 1 de qualquer
+        // forma, então também não enviamos temperature aqui.
+        ...(isThinkingModel(model) ? { thinking: { type: "disabled" } } : {}),
         ...(options?.temperature !== undefined && !isThinkingModel(model) ? { temperature: options.temperature } : {}),
         system: systemPrompt,
         messages: [{ role: "user", content: userContent }],
