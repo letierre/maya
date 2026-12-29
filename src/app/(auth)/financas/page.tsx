@@ -225,6 +225,7 @@ const ACCENT = "#7C5CFF";
 const ACCENT_SOFT = "rgba(124,92,255,0.08)";
 const RED = "#FF5C5C";
 const GREEN = "#22c55e";
+const CYAN = "#38BDF8";
 const AMBER = "#f59e0b";
 // Fundo de página padrão da Maya: dois brilhos violeta sutis sobre o fundo
 // (o mesmo usado em histórico/diário/nutrição), em vez do preto puro.
@@ -248,7 +249,7 @@ const tabItems: { id: Tab; key: string; icon: React.ComponentType<{ size?: numbe
   { id: "assistant", key: "fin_tab_assistente", icon: Sparkles },
 ];
 
-type MonthStat = { month: string; receitas: number; despesas: number; saldo: number };
+type MonthStat = { month: string; receitas: number; despesas: number; saldo: number; disponivel: number };
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
@@ -317,8 +318,8 @@ function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lan
   useEffect(() => setSel(null), [months]);
 
   // Escala cobre do menor valor (o saldo pode ficar negativo) ao maior.
-  const min = Math.min(0, ...months.flatMap((m) => [m.despesas, m.receitas, m.saldo]));
-  const max = Math.max(1, ...months.flatMap((m) => [m.despesas, m.receitas, m.saldo]));
+  const min = Math.min(0, ...months.flatMap((m) => [m.despesas, m.receitas, m.saldo, m.disponivel]));
+  const max = Math.max(1, ...months.flatMap((m) => [m.despesas, m.receitas, m.saldo, m.disponivel]));
   const px = (i: number) => (n === 1 ? W / 2 : PL + (i / (n - 1)) * (W - PL - PR));
   const py = (v: number) => PT + (1 - (v - min) / (max - min)) * plotH;
   const base = PT + plotH;
@@ -327,6 +328,7 @@ function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lan
   const expPts = months.map((m, i) => `${px(i)},${py(m.despesas)}`);
   const incPts = months.map((m, i) => `${px(i)},${py(m.receitas)}`);
   const saldoPts = months.map((m, i) => `${px(i)},${py(m.saldo)}`);
+  const liqPts = months.map((m, i) => `${px(i)},${py(m.disponivel)}`);
   const area = `M ${px(0)},${base} L ${expPts.join(" L ")} L ${px(n - 1)},${base} Z`;
 
   const selIdx = sel != null && sel >= 0 && sel < n ? sel : null;
@@ -351,6 +353,7 @@ function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lan
         <polyline points={expPts.join(" ")} fill="none" stroke={RED} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
         <polyline points={incPts.join(" ")} fill="none" stroke={GREEN} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
         <polyline points={saldoPts.join(" ")} fill="none" stroke={ACCENT} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+        <polyline points={liqPts.join(" ")} fill="none" stroke={CYAN} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
 
         {selIdx != null && (
           <line x1={px(selIdx)} x2={px(selIdx)} y1={PT} y2={base} stroke="rgba(224,214,255,0.35)" strokeWidth="1" strokeDasharray="2 2" />
@@ -364,6 +367,9 @@ function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lan
         ))}
         {months.map((m, i) => (
           <circle key={`saldo-${m.month}`} cx={px(i)} cy={py(m.saldo)} r={selIdx === i ? 4 : 2.5} fill={ACCENT} />
+        ))}
+        {months.map((m, i) => (
+          <circle key={`liq-${m.month}`} cx={px(i)} cy={py(m.disponivel)} r={selIdx === i ? 3.5 : 2} fill={CYAN} opacity="0.9" />
         ))}
 
         {/* Áreas clicáveis: uma "fatia" por mês */}
@@ -388,7 +394,7 @@ function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lan
 
         {/* Tooltip com os valores do mês selecionado */}
         {selM && (() => {
-          const bw = 128, bh = 50, lx = 8;
+          const bw = 140, bh = 60, lx = 8;
           const bx = Math.min(Math.max(px(selIdx!) - bw / 2, 4), W - bw - 4);
           const by = 2;
           return (
@@ -408,6 +414,10 @@ function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lan
               <text x={bx + lx} y={by + 47} fontSize="8" fill={TEXT}>
                 {tFn(lang, "fin_saldo")}:{" "}
                 <tspan fill={ACCENT} fontWeight="700">{fmt(selM.saldo, currency)}</tspan>
+              </text>
+              <text x={bx + lx} y={by + 58} fontSize="8" fill={TEXT}>
+                {tFn(lang, "fin_total_liquido")}:{" "}
+                <tspan fill={CYAN} fontWeight="700">{fmt(selM.disponivel, currency)}</tspan>
               </text>
             </g>
           );
@@ -816,6 +826,10 @@ export default function FinancasPage() {
                     <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
                       <span style={{ width: 8, height: 8, borderRadius: "50%", background: ACCENT }} />
                       {tFn(lang, "fin_saldo")}
+                    </span>
+                    <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
+                      <span style={{ width: 8, height: 8, borderRadius: "50%", background: CYAN }} />
+                      {tFn(lang, "fin_total_liquido")}
                     </span>
                   </div>
                   <TrendChart months={stats} lang={lang} currency={currency} />

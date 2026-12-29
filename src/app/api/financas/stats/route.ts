@@ -66,12 +66,15 @@ export async function GET(req: NextRequest) {
   // do mês (senão a sobra apareceria duas vezes, inflando o gráfico).
   let running = saldoInicial;
   const months = Array.from(totals.entries()).map(([month, v]) => {
+    // Total líquido: entrada do mês + sobra (saldo) do mês anterior.
+    const disponivel = v.receitas + running;
     running += v.receitas - v.despesas;
     return {
       month,
       receitas: v.receitas,
       despesas: v.despesas,
       saldo: Math.round(running * 100) / 100,
+      disponivel: Math.round(disponivel * 100) / 100,
     };
   });
 
