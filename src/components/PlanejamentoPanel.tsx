@@ -772,24 +772,45 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
             {t("plan_distribuicao")}
           </p>
           {[...LIFE_AREAS].sort((a, b) => (taskTotalByArea[b] || 0) - (taskTotalByArea[a] || 0)).map(a => {
-            const count = taskTotalByArea[a] || 0;
-            const pct = totalEnergy > 0 ? Math.round((count / totalEnergy) * 100) : 0;
+            const planned = taskTotalByArea[a] || 0;
+            const done = taskCountsByArea[a] || 0;
+            const plannedShare = totalEnergy > 0 ? (planned / totalEnergy) * 100 : 0;
+            const doneShare = totalEnergy > 0 ? (done / totalEnergy) * 100 : 0;
             const areaConf = AREA_CONFIG[a];
+            const hue = areaConf?.hue || 200;
             return (
               <div key={a} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
                 <span style={{ fontSize: 14, width: 22, textAlign: "center", flexShrink: 0 }}>{areaConf?.emoji || "⚪"}</span>
                 <span style={{ fontSize: 11, fontWeight: 600, color: "#9e96b5", width: 70, flexShrink: 0 }}>{t(AREA_CONFIG[a].shortLabelKey) || a}</span>
-                <div style={{ flex: 1, height: 6, borderRadius: 9999, background: "rgba(167,139,250,0.08)", overflow: "hidden" }}>
+                <div style={{ flex: 1, height: 6, borderRadius: 9999, background: "rgba(167,139,250,0.08)", overflow: "hidden", position: "relative" }}>
+                  {/* planejado (contorno tracejado) */}
                   <div style={{
-                    height: "100%", borderRadius: 9999, width: `${count > 0 ? Math.max(pct, 3) : 0}%`,
-                    background: `oklch(.5 .12 ${areaConf?.hue || 200})`,
+                    position: "absolute", left: 0, top: 0, bottom: 0, width: `${plannedShare}%`,
+                    borderRadius: 9999, boxSizing: "border-box",
+                    border: "1px dashed oklch(.6 .12 ${hue} / .55)",
+                  }} />
+                  {/* concluído (sólido, dentro do planejado) */}
+                  <div style={{
+                    position: "absolute", left: 0, top: 0, bottom: 0, width: `${doneShare}%`,
+                    borderRadius: 9999, background: `oklch(.5 .12 ${hue})`,
                     transition: "width 0.6s ease",
                   }} />
                 </div>
-                <span style={{ fontSize: 10, fontWeight: 700, color: "#A78BFA", width: 30, textAlign: "right", flexShrink: 0 }}>{pct}%</span>
+                <span style={{ fontSize: 10, fontWeight: 700, color: "#A78BFA", width: 36, textAlign: "right", flexShrink: 0 }}>{done}/{planned}</span>
               </div>
             );
           })}
+          {/* Legenda: planejado vs concluído (mesma linguagem da Roda da Vida) */}
+          <div style={{ display: "flex", justifyContent: "center", gap: 16, marginTop: 6, fontSize: 9, color: "#6a657a", fontWeight: 500 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <span style={{ width: 10, height: 10, borderRadius: 3, border: "1px dashed rgba(167,139,250,0.4)" }} />
+              {t("lw_planejado")}
+            </span>
+            <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <span style={{ width: 10, height: 10, borderRadius: 3, background: "rgba(124,92,255,0.5)", border: "1px solid rgba(124,92,255,0.6)" }} />
+              {t("lw_concluido")}
+            </span>
+          </div>
         </div>
       )}
 
