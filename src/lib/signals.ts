@@ -676,12 +676,22 @@ function detectPlan(
   return results;
 }
 
-function calculateMetrics(current: WeekData, history: WeekData[], agendaRows: any[], lang: Lang): PlanAnalytics {
+/** Segunda-feira (YYYY-MM-DD) da semana de uma data — para agrupar itens da
+ *  agenda por semana (mesma regra usada no resto do app). */
+function mondayOf(dateStr: string): string {
+  const d = new Date(dateStr + "T12:00:00");
+  const js = d.getDay();
+  const daysToMonday = js === 0 ? -6 : 1 - js;
+  d.setDate(d.getDate() + daysToMonday);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function calculateMetrics(current: WeekData, agendaWeek: any[], currentEnergy: number, previousEnergy: number | null, lang: Lang): PlanAnalytics {
   const lifeAreas = Object.keys(AREA_KEYS).filter((k) => k !== "outros");
 
   // Mesma fonte da Roda da Vida: tarefas do plano + compromissos/tarefas criados
   // direto na agenda na semana — senão os indicadores contradizem a roda.
-  const agendaTasks = (agendaRows ?? [])
+  const agendaTasks = (agendaWeek ?? [])
     .filter((a: any) => a.area && a.area !== "outros")
     .map((a: any) => ({ area: a.area, status: a.status === "concluida" ? "concluida" : "pendente" }));
   const merged = computeAreaStats([...current.tasks, ...agendaTasks]);
@@ -742,14 +752,12 @@ function calculateMetrics(current: WeekData, history: WeekData[], agendaRows: an
     balance = Math.round(Math.max(0, Math.min(100, 100 * (1 - avgDeviation / maxDeviation))));
   }
 
-  // ── Variação: volume planejado desta semana vs semana anterior (só o plano,
-  //    para as duas semanas terem a mesma régua de comparação).
+  // ── Variação: energia total desta semana (plano + agenda) vs a semana
+  //    anterior mais recente com energia > 0. A agenda entra porque a semana é
+  //    viva: novas atividades aparecem fora do plano.
   let variation: number | null = null;
-  if (current.totalTasks > 0 && history.length > 0) {
-    const lastWeek = history[0];
-    if (lastWeek.totalTasks > 0) {
-      variation = Math.round((current.totalTasks - lastWeek.totalTasks) / lastWeek.totalTasks * 100);
-    }
+  if (currentEnergy > 0 && previousEnergy != null && previousEnergy > 0) {
+    variation = Math.round((currentEnergy - previousEnergy) / previousEnergy * 100);
   }
 
   return { strongest, weakest, balance, variation };
@@ -854,7 +862,7 @@ export async function computeSignals(
     admin.from("financial_transactions").select("amount, type").eq("user_id", userId).gte("date", `${today.slice(0, 7)}-01`).lte("date", `${today.slice(0, 7)}-31`),
     admin.from("diary_entries").select("date").eq("user_id", userId).order("date", { ascending: false }).limit(1),
     admin.from("user_preferences").select("context").eq("user_id", userId).single(),
-    admin.from("agenda_items").select("title, date, start_time, end_time, repeat_type, excluded, area, status").eq("user_id", userId).gte("date", weekStart).lte("date", weekEnd),
+    admin.from("agenda_items").select("title, date, start_time, end_time, repeat_type, excluded, area, status").eq("user_id", userId).gte("date", weekStarts[4]).lte("date", weekEnd),
     admin.from("weekly_plans").select("*, weekly_tasks(*)").eq("user_id", userId).eq("week_start", weekStart).maybeSingle(),
     ...weekStarts.slice(1).map((ws) =>
       admin.from("weekly_plans").select("*, weekly_tasks(*)").eq("user_id", userId).eq("week_start", ws).maybeSingle()
@@ -904,12 +912,34 @@ export async function computeSignals(
     .map((plan, i) => buildWeek(plan, weekStarts[i + 1]))
     .filter((w) => w.totalTasks > 0);
 
+  // Agenda da janela de 5 semanas (mesma fonte da Roda da Vida) — a variação
+  // compara a ENERGIA total (plano + agenda) das semanas, não só o plano.
+  const agendaAll = filterActiveAgenda((agendaRes?.data ?? []) as any[]);
+  const agendaByWeek = new Map<string, number>();
+  for (const it of agendaAll) {
+    const monday = mondayOf((it as any).date);
+    agendaByWeek.set(monday, (agendaByWeek.get(monday) ?? 0) + 1);
+  }
+
+  // Energia por semana = tarefas do plano + itens da agenda. Usa `planRes`
+  // (cru, com nulls no lugar) para o índice bater exato com weekStarts[0..4].
+  const weeklyPlans = [ctx.currentPlan, ...planRes.map((r) => r.data)];
+  const weeklyCounts = weeklyPlans.map((p) => (p?.weekly_tasks || []).length);
+  const currentEnergy = (weeklyCounts[0] ?? 0) + (agendaByWeek.get(weekStarts[0]) ?? 0);
+  let previousEnergy: number | null = null;
+  for (let i = 1; i < weekStarts.length; i++) {
+    const energy = (weeklyCounts[i] ?? 0) + (agendaByWeek.get(weekStarts[i]) ?? 0);
+    if (energy > 0) { previousEnergy = energy; break; }
+  }
+
+  const agendaWeek = agendaAll.filter((a: any) => mondayOf(a.date) === weekStarts[0]);
+
   const care = detectCare(ctx, lang);
   const nudge = detectNudge(ctx, firstName, gender, lang);
   const plan = detectPlan(current, history, ctx.goals, ctx.sleepLogs, lang);
 
   const signals = mergeSignals(care, nudge, plan, firstName, gender, lang);
-  const metrics = calculateMetrics(current, history, filterActiveAgenda((agendaRes?.data ?? []) as any[]), lang);
+  const metrics = calculateMetrics(current, agendaWeek, currentEnergy, previousEnergy, lang);
 
   // ── Memória de recorrência: há quantos dias cada alerta vem disparando ──
   // (só os de bem-estar — care/nudge — não os insights de planejamento).
