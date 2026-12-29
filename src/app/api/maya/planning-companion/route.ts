@@ -370,6 +370,7 @@ REGRAS:
 - Seja a Maya: calorosa, perspicaz, direta
 - Se ele pedir sugestões para uma área, dê tarefas concretas e pessoais
 - Se ele perguntar sobre o plano, opine e aponte o que ele não está vendo
+- Este espaço é SÓ sobre a semana e o planejamento semanal. Se ele trouxer outro assunto, responda rapidinho e traga de volta para a semana, sem parecer robótica.
 - TEXTO PLANO, sem markdown.`;
 }
 
