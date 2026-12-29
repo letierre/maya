@@ -297,10 +297,10 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     return acc;
   }, [tasks, agendaItems]);
 
-  // Energia total da semana (itens planejados somando todas as áreas) — é a base
-  // de 100% da distribuição, em vez de dividir pelo total de tarefas do plano
-  // (que virava "familia 1000%" quando a agenda tinha mais itens que o plano).
-  const totalEnergy = ALL_AREAS.reduce((s, a) => s + (taskTotalByArea[a] || 0), 0);
+  // Energia total da semana (itens planejados somando as 8 áreas da vida) — é a
+  // base de 100% da distribuição, em vez de dividir pelo total de tarefas do
+  // plano (que virava "familia 1000%" quando a agenda tinha mais itens).
+  const totalEnergy = LIFE_AREAS.reduce((s, a) => s + (taskTotalByArea[a] || 0), 0);
 
   const selectedDayTasks = tasks.filter((t: any) => t.day_of_week === selectedDay)
     .sort((a: any, b: any) => (a.position || 0) - (b.position || 0));
@@ -771,8 +771,9 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
           <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#A78BFA" }}>
             {t("plan_distribuicao")}
           </p>
-          {ALL_AREAS.filter(a => taskTotalByArea[a] > 0).sort((a, b) => taskTotalByArea[b] - taskTotalByArea[a]).slice(0, 5).map(a => {
-            const pct = totalEnergy > 0 ? Math.round((taskTotalByArea[a] / totalEnergy) * 100) : 0;
+          {[...LIFE_AREAS].sort((a, b) => (taskTotalByArea[b] || 0) - (taskTotalByArea[a] || 0)).map(a => {
+            const count = taskTotalByArea[a] || 0;
+            const pct = totalEnergy > 0 ? Math.round((count / totalEnergy) * 100) : 0;
             const areaConf = AREA_CONFIG[a];
             return (
               <div key={a} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
@@ -780,7 +781,7 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
                 <span style={{ fontSize: 11, fontWeight: 600, color: "#9e96b5", width: 70, flexShrink: 0 }}>{t(AREA_CONFIG[a].shortLabelKey) || a}</span>
                 <div style={{ flex: 1, height: 6, borderRadius: 9999, background: "rgba(167,139,250,0.08)", overflow: "hidden" }}>
                   <div style={{
-                    height: "100%", borderRadius: 9999, width: `${Math.max(pct, 3)}%`,
+                    height: "100%", borderRadius: 9999, width: `${count > 0 ? Math.max(pct, 3) : 0}%`,
                     background: `oklch(.5 .12 ${areaConf?.hue || 200})`,
                     transition: "width 0.6s ease",
                   }} />
