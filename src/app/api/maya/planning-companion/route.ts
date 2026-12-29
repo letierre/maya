@@ -3,7 +3,8 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { hasActiveSubscription, subscriptionRequired } from "@/lib/subscription-guard";
 import { buildMayaSystemPrompt } from "@/lib/maya";
 import { fetchMayaContext, toMayaInput, buildRecentChatTopics } from "@/lib/maya-context";
-import { getWeekMondayDate, getCurrentHour } from "@/lib/utils";
+import { getWeekMondayDate, getCurrentHour, addDaysToYMD } from "@/lib/utils";
+import { filterActiveAgenda } from "@/lib/agenda-repeat";
 import { computeCareSignals } from "@/lib/care-signals";
 import { callLLM } from "@/lib/llm";
 import { NextResponse } from "next/server";
@@ -19,6 +20,18 @@ interface PlanState {
   doneTasks: number;
   linkedGoalIds: string[];
   areaTasks?: { area: string; total: number; done: number; titles: string[] }[];
+}
+
+interface FinanceSummary {
+  income: number;
+  expenses: number;
+  balance: number;
+}
+
+interface PlanInsight {
+  emoji: string;
+  title: string;
+  description: string;
 }
 
 interface PrevWeekSummary {
@@ -86,6 +99,8 @@ function buildPlanningPrompt(
   previousWeeks?: PrevWeekSummary[],
   recentChatTopics?: string,
   careSignals?: { title: string; description: string; emoji: string }[],
+  finances?: FinanceSummary | null,
+  planInsights?: PlanInsight[],
 ): string {
   const stonesList = planState.stones.filter(Boolean).map((s, i) => `  Pedra ${i + 1}: "${s}"`).join("\n") || "  (nenhuma pedra definida ainda)";
   const areasWithList = planState.areasWithTasks.length > 0
@@ -150,6 +165,37 @@ REGRAS:
 `;
   }
 
+  // Finance context (capacity of the month — spending/income pressure)
+  let financeSection = "";
+  if (finances) {
+    const fmt = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
+    financeSection = `
+### FINANÇAS DO MÊS (contexto de capacidade)
+- Entradas: ${fmt(finances.income)}
+- Despesas: ${fmt(finances.expenses)}
+- Saldo: ${fmt(finances.balance)}
+
+REGRAS:
+- Use como contexto de capacidade da semana — NÃO faça diagnóstico financeiro nem cobre.
+- Se o saldo estiver apertado, sugira (com leveza) tarefas de economia/planejamento. Se estiver folgado, não invente restrições.
+`;
+  }
+
+  // Plan signals (imbalance / abandoned area / overload) — same logic as the insights
+  let planInsightsSection = "";
+  if (planInsights && planInsights.length > 0) {
+    planInsightsSection = `
+### O QUE O PLANO APONTA (desequilíbrio, abandono, sobrecarga)
+${planInsights.map(s => `  ${s.emoji} ${s.title}: ${s.description}`).join("\n")}
+
+REGRAS:
+- Esses são sinais objetivos desta semana vs semanas anteriores. Considere-os ao sugerir pedras e tarefas.
+- Área abandonada → priorize resgatá-la ou pergunte por que saiu.
+- Desequilíbrio → sugira redistribuir, não só adicionar.
+- Muitas áreas → ajude a priorizar (menos áreas, mais foco).
+`;
+  }
+
   // Build quarterly OKR section if available
   let quarterlySection = "";
   if (quarterlyData) {
@@ -200,7 +246,7 @@ ${areasWithList}
 ${emptyList}
 
 **Total:** ${planState.totalTasks} itens planejados (plano + agenda), ${planState.doneTasks} concluídos.
-${areaDetailSection}${previousWeeksSection}${quarterlySection}${visionSection}${chatSection}${careSection}
+${areaDetailSection}${previousWeeksSection}${quarterlySection}${visionSection}${financeSection}${planInsightsSection}${chatSection}${careSection}
 ### SUA MISSÃO NESTE MODO
 
 Você é uma estrategista. Os dados acima são o MAPA. Seu conhecimento do usuário (diário, check-ins, metas, memórias, especialistas) é a INTELIGÊNCIA. Combine os dois para ajudar a pessoa a tomar melhores decisões. NÃO seja passiva: o usuário já está neste modo porque QUER tarefas prontas, estratégia e leitura de padrões. Entregue. NÃO pergunte se ele quer sugestões — ele já quis quando entrou aqui.
@@ -366,11 +412,13 @@ export async function POST(request: Request) {
     const admin = getSupabaseAdmin();
 
     // ── Contexto único (mesma fonte do chat/home/nudge) + histórico de semanas + sinais ──
-    const [ctx, prevWeeksRes, careSignals] = await Promise.all([
+    const [ctx, prevWeeksRes, careSignals, historyAgendaRes] = await Promise.all([
       fetchMayaContext(user.id, {
         weekStart,
         includeAreaVisions: true,
         includeQuarterly: true,
+        includeAgenda: true,
+        includeFinancials: true,
         chatLimit: 8,
       }),
       Promise.all(prevWeekStarts.map((ws) =>
@@ -378,10 +426,43 @@ export async function POST(request: Request) {
           .eq("user_id", user.id).eq("week_start", ws).maybeSingle()
       )),
       computeCareSignals(user.id),
+      admin.from("agenda_items")
+        .select("title, date, start_time, end_time, repeat_type, excluded, area, status")
+        .eq("user_id", user.id)
+        .gte("date", prevWeekStarts[2])
+        .lte("date", addDaysToYMD(prevWeekStarts[0], 6)),
     ]);
 
     const context = (ctx.prefs?.context ?? {}) as Record<string, unknown>;
     const rawGoals = ctx.rawGoals;
+
+    // ── Agenda das semanas anteriores (mesma janela do histórico) — o histórico
+    //    de padrões não pode ignorar o que foi feito pela agenda, senão "lazer
+    //    zerado" aparece errado quando a área só teve itens na agenda.
+    const mondayOf = (dateStr: string): string => {
+      const d = new Date(dateStr + "T12:00:00");
+      const js = d.getDay();
+      const daysToMonday = js === 0 ? -6 : 1 - js;
+      d.setDate(d.getDate() + daysToMonday);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    const historyAgenda = filterActiveAgenda((historyAgendaRes?.data ?? []) as any[]);
+    const prevWeekStartSet = new Set(prevWeekStarts);
+    const agendaByWeek = new Map<string, { total: number; done: number; perArea: Record<string, { total: number; done: number }> }>();
+    for (const it of historyAgenda) {
+      const monday = mondayOf((it as any).date as string);
+      if (!prevWeekStartSet.has(monday)) continue;
+      const area = (it as any).area as string;
+      if (!area || area === "outros") continue;
+      let bucket = agendaByWeek.get(monday);
+      if (!bucket) { bucket = { total: 0, done: 0, perArea: {} }; agendaByWeek.set(monday, bucket); }
+      const done = (it as any).status === "concluida";
+      bucket.total += 1;
+      if (done) bucket.done += 1;
+      if (!bucket.perArea[area]) bucket.perArea[area] = { total: 0, done: 0 };
+      bucket.perArea[area].total += 1;
+      if (done) bucket.perArea[area].done += 1;
+    }
 
     // ── Build previous weeks summaries (para comparação e detecção de padrões) ──
     const previousWeeks: PrevWeekSummary[] = prevWeeksRes
@@ -399,15 +480,72 @@ export async function POST(request: Request) {
           perAreaMap[area].total += 1;
           if (t.status === "concluida") perAreaMap[area].done += 1;
         }
+        const agendaBucket = agendaByWeek.get(weekStart);
+        if (agendaBucket) {
+          for (const [area, v] of Object.entries(agendaBucket.perArea)) {
+            if (!perAreaMap[area]) perAreaMap[area] = { total: 0, done: 0 };
+            perAreaMap[area].total += v.total;
+            perAreaMap[area].done += v.done;
+          }
+        }
         return {
           weekStart,
           mainFocus: (raw.main_focus as string) || null,
-          totalTasks: tasks.length,
-          doneTasks: tasks.filter(t => t.status === "concluida").length,
+          totalTasks: tasks.length + (agendaBucket?.total ?? 0),
+          doneTasks: tasks.filter(t => t.status === "concluida").length + (agendaBucket?.done ?? 0),
           perArea: Object.entries(perAreaMap).map(([area, v]) => ({ area, total: v.total, done: v.done })),
           reviewScore: review ? (review.week_score as number) : null,
         };
       });
+
+    // ── Finanças do mês (contexto de capacidade) ──
+    const financeTx = (ctx.financialTransactions ?? []) as { amount: number; type: string }[];
+    const financeIncome = financeTx.filter((t) => t.type === "receita").reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const financeExpenses = financeTx.filter((t) => t.type === "despesa").reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const finances: FinanceSummary | null = financeTx.length > 0
+      ? { income: financeIncome, expenses: financeExpenses, balance: financeIncome - financeExpenses }
+      : null;
+
+    // ── Sinais de planejamento (desequilíbrio / área abandonada / sobrecarga) ──
+    //    Mesma lógica dos insights do app — a Maya estrategista não pode contradizê-los.
+    const planInsights: PlanInsight[] = [];
+    const currentAreaTotals = new Map<string, number>();
+    for (const at of planState.areaTasks ?? []) currentAreaTotals.set(at.area, at.total);
+
+    const historicalAreas = new Set<string>();
+    for (const w of previousWeeks) for (const pa of w.perArea) if (pa.total > 0) historicalAreas.add(pa.area);
+    const abandoned = [...historicalAreas].filter((a) => (currentAreaTotals.get(a) ?? 0) === 0 && a !== "outros");
+    if (abandoned.length > 0) {
+      planInsights.push({
+        emoji: "🕳️",
+        title: "Área de fora",
+        description: `${AREA_LABELS[abandoned[0]] || abandoned[0]} tinha atividade nas últimas semanas e sumiu do plano desta semana.`,
+      });
+    }
+
+    if (planState.totalTasks >= 5) {
+      const top = [...currentAreaTotals.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (top && top[1] / planState.totalTasks > 0.4) {
+        planInsights.push({
+          emoji: "⚖️",
+          title: "Semana desequilibrada",
+          description: `${AREA_LABELS[top[0]] || top[0]} concentra ${Math.round((top[1] / planState.totalTasks) * 100)}% dos itens.`,
+        });
+      }
+    }
+
+    if (planState.areasWithTasks.length >= 5) {
+      const histAvg = previousWeeks.length > 0
+        ? previousWeeks.reduce((s, w) => s + w.perArea.filter((pa) => pa.total > 0).length, 0) / previousWeeks.length
+        : 3;
+      if (planState.areasWithTasks.length > histAvg + 1) {
+        planInsights.push({
+          emoji: "🧭",
+          title: "Muitas áreas",
+          description: `${planState.areasWithTasks.length} áreas com itens — mais que sua média (${Math.round(histAvg)}). Considere focar.`,
+        });
+      }
+    }
 
     // ── Build active quarterly cycle data ──
     let quarterlyData: ActiveQuarterlyCycle | null = null;
@@ -491,7 +629,7 @@ export async function POST(request: Request) {
     // ── Append planning-specific prompt ──
     const fullPrompt = focusArea
       ? systemPrompt + buildAreaFocusPrompt(focusArea)
-      : systemPrompt + buildPlanningPrompt(planState, quarterlyData, areaVisions, previousWeeks, recentChatTopics, careSignals);
+      : systemPrompt + buildPlanningPrompt(planState, quarterlyData, areaVisions, previousWeeks, recentChatTopics, careSignals, finances, planInsights);
 
     // ── Call LLM ──
     const userMessage = focusArea
