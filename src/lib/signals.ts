@@ -698,41 +698,46 @@ function calculateMetrics(current: WeekData, agendaWeek: any[], currentEnergy: n
   const totalByArea = merged.totalByArea;
   const doneByArea = merged.doneByArea;
 
-  const areasWithItems = lifeAreas
-    .filter((k) => (totalByArea[k] ?? 0) > 0)
-    .map((k) => ({ key: k, total: totalByArea[k], done: doneByArea[k] ?? 0 }));
+  const areas = lifeAreas.map((k) => ({ key: k, total: totalByArea[k] ?? 0, done: doneByArea[k] ?? 0 }));
+  const areasWithItems = areas.filter((a) => a.total > 0);
 
-  // ── Mais forte: maior taxa de conclusão, mas só entre áreas com algo concluído.
-  //    Sem nada concluído ainda, não há "mais forte" — mostrar "—" (em vez de
-  //    apontar uma área que ainda não começou como se fosse a melhor).
+  // ── Mais forte: onde o usuário de fato FEZ mais (volume de realização), não a
+  //    área que fechou 100%. 8/10 é mais forte que 2/2 — energia real investida.
+  //    Desempate: maior taxa de conclusão. Sem nada concluído, "—".
   let strongestKey: string | null = null;
-  let strongestPct = -1;
   let strongestDone = 0;
+  let strongestPct = -1;
   for (const a of areasWithItems) {
     if (a.done <= 0) continue;
     const pct = a.done / a.total;
-    if (pct > strongestPct || (pct === strongestPct && a.done > strongestDone)) {
-      strongestPct = pct;
+    if (a.done > strongestDone || (a.done === strongestDone && pct > strongestPct)) {
       strongestDone = a.done;
+      strongestPct = pct;
       strongestKey = a.key;
     }
   }
   const strongest = strongestKey ? areaLabel(strongestKey, lang) : "—";
 
-  // ── Precisa de atenção: menor taxa de conclusão entre as áreas incompletas,
-  //    sem repetir a área "mais forte" quando existe outra opção.
-  const incomplete = areasWithItems.filter((a) => a.done < a.total);
+  // ── Precisa de atenção: prioriza a área SEM nada planejado (ausência total é
+  //    mais grave que planejar e não fazer), depois a de menor taxa de conclusão
+  //    entre as incompletas — sem repetir a "mais forte".
+  const empties = areas.filter((a) => a.total === 0);
+  const incomplete = areasWithItems.filter((a) => a.done < a.total && a.key !== strongestKey);
   let weakestKey: string | null = null;
-  let weakestPct = Infinity;
-  let weakestPending = -1;
-  for (const a of incomplete) {
-    if (a.key === strongestKey && incomplete.length > 1) continue;
-    const pct = a.done / a.total;
-    const pending = a.total - a.done;
-    if (pct < weakestPct || (pct === weakestPct && pending > weakestPending)) {
-      weakestPct = pct;
-      weakestPending = pending;
-      weakestKey = a.key;
+  if (empties.length > 0) {
+    // Várias vazias empatam em 0/0: escolha estável pela ordem canônica das áreas.
+    weakestKey = empties[0].key;
+  } else if (incomplete.length > 0) {
+    let weakestPct = Infinity;
+    let weakestPending = -1;
+    for (const a of incomplete) {
+      const pct = a.done / a.total;
+      const pending = a.total - a.done;
+      if (pct < weakestPct || (pct === weakestPct && pending > weakestPending)) {
+        weakestPct = pct;
+        weakestPending = pending;
+        weakestKey = a.key;
+      }
     }
   }
   const weakest = weakestKey ? areaLabel(weakestKey, lang) : "—";
