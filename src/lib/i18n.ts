@@ -32,9 +32,9 @@ const translations: Record<Lang, Record<string, string>> = {
     q_fe: "Você tem alguma prática de fé, espiritualidade ou religião?",
     q_fe_desc:
       "Se sim, a pergunta de meditação incluirá 'oração'. Se não, será apenas meditação e respiração.",
-    q_criatividade: "Você costuma cantar, pintar ou desenhar?",
+    q_criatividade: "Você costuma praticar atividades criativas (cantar, desenhar, escrever, tocar, fotografar...)?",
     q_criatividade_desc:
-      "Se sim, incluiremos essas opções. Se não, a pergunta será mais geral sobre criatividade e lazer.",
+      "Se sim, a pergunta será sobre o seu hobby criativo. Se não, será mais geral sobre criatividade e lazer.",
     q_suicida: "Quer incluir a pergunta sobre pensamento suicida?",
     q_suicida_desc:
       "É uma pergunta importante para acompanhar sua segurança. Recomendamos incluir caso necessário.",
@@ -1449,6 +1449,8 @@ const translations: Record<Lang, Record<string, string>> = {
     ck_habits_checklist_title: "O que você fez hoje?",
     ck_habits_checklist_sub: "Marque o que já aconteceu. O resto fica para mais tarde.",
     ck_water_label: "Copos de água hoje",
+    ck_water_label_one: "1 copo de água hoje",
+    ck_water_label_many: "{{n}} copos de água hoje",
     ck_meditation_breath: "Meditação & respiração",
     ck_exercise: "Exercício",
     ck_meditation_what: "O que você fez hoje?",
@@ -1554,7 +1556,7 @@ const translations: Record<Lang, Record<string, string>> = {
     ck_habit_prayer: "Orou",
     ck_habit_breathing: "Respirou intencionalmente",
     ck_habit_visualization: "Visualizou minha meta",
-    ck_habit_creative: "Fez algo criativo?",
+    ck_habit_creative: "Fez algo criativo ou artístico?",
     ck_habit_creative_hobby: "Trabalhou no seu hobby criativo?",
     ck_habit_walked: "Caminhou",
     ck_habit_ran: "Correu",
@@ -2907,9 +2909,9 @@ const translations: Record<Lang, Record<string, string>> = {
     q_fe: "¿Tienes alguna práctica de fe, espiritualidad o religión?",
     q_fe_desc:
       "Si sí, la pregunta de meditación incluirá 'oración'. Si no, será solo meditación y respiración.",
-    q_criatividade: "¿Sueles cantar, pintar o dibujar?",
+    q_criatividade: "¿Sueles practicar actividades creativas (cantar, dibujar, escribir, tocar, fotografiar...)?",
     q_criatividade_desc:
-      "Si sí, incluiremos esas opciones. Si no, la pregunta será más general sobre creatividad y ocio.",
+      "Si sí, la pregunta será sobre tu pasatiempo creativo. Si no, será más general sobre creatividad y ocio.",
     q_suicida: "¿Quieres incluir la pregunta sobre pensamiento suicida?",
     q_suicida_desc:
       "Es una pregunta importante para acompañar tu seguridad. Recomendamos incluirla solo si es necesario.",
@@ -4310,6 +4312,8 @@ const translations: Record<Lang, Record<string, string>> = {
     ck_habits_checklist_title: "¿Qué has hecho hoy?",
     ck_habits_checklist_sub: "Marca lo que ya pasó. El resto queda para más tarde.",
     ck_water_label: "Vasos de agua hoy",
+    ck_water_label_one: "1 vaso de agua hoy",
+    ck_water_label_many: "{{n}} vasos de agua hoy",
     ck_meditation_breath: "Meditación y respiración",
     ck_exercise: "Ejercicio",
     ck_meditation_what: "¿Qué hiciste hoy?",
@@ -4415,7 +4419,7 @@ const translations: Record<Lang, Record<string, string>> = {
     ck_habit_prayer: "Rezaste",
     ck_habit_breathing: "Respiraste intencionalmente",
     ck_habit_visualization: "Visualicé mi meta",
-    ck_habit_creative: "¿Hiciste algo creativo?",
+    ck_habit_creative: "¿Hiciste algo creativo o artístico?",
     ck_habit_creative_hobby: "¿Trabajaste en tu pasatiempo creativo?",
     ck_habit_walked: "Caminaste",
     ck_habit_ran: "Corriste",
@@ -5768,9 +5772,9 @@ const translations: Record<Lang, Record<string, string>> = {
     q_fe: "Do you have a faith, spirituality or religion practice?",
     q_fe_desc:
       "If yes, the meditation question will include 'prayer'. If not, it'll be just meditation and breathing.",
-    q_criatividade: "Do you usually sing, paint or draw?",
+    q_criatividade: "Do you usually practice creative activities (sing, draw, write, play an instrument, photograph...)?",
     q_criatividade_desc:
-      "If yes, we'll include those options. If not, the question will be more general about creativity and leisure.",
+      "If yes, the question will be about your creative hobby. If not, it'll be more general about creativity and leisure.",
     q_suicida: "Include the suicidal thoughts question?",
     q_suicida_desc:
       "It's an important question to track your safety. We recommend including it only if needed.",
@@ -7171,6 +7175,8 @@ const translations: Record<Lang, Record<string, string>> = {
     ck_habits_checklist_title: "What did you do today?",
     ck_habits_checklist_sub: "Mark what's already happened. The rest can wait.",
     ck_water_label: "Cups of water today",
+    ck_water_label_one: "1 cup of water today",
+    ck_water_label_many: "{{n}} cups of water today",
     ck_meditation_breath: "Meditation & breathing",
     ck_exercise: "Exercise",
     ck_meditation_what: "What did you do today?",
@@ -7276,7 +7282,7 @@ const translations: Record<Lang, Record<string, string>> = {
     ck_habit_prayer: "Prayed",
     ck_habit_breathing: "Breathed intentionally",
     ck_habit_visualization: "Visualized my goal",
-    ck_habit_creative: "Did something creative?",
+    ck_habit_creative: "Did something creative or artistic?",
     ck_habit_creative_hobby: "Worked on your creative hobby?",
     ck_habit_walked: "Walked",
     ck_habit_ran: "Ran",

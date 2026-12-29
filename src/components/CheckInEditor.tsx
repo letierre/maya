@@ -693,7 +693,9 @@ export function EditCheckInView({ answers, setAnswers, enabledKeys, context, gen
                     }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
                         <span style={{ fontSize: 21, flexShrink: 0, lineHeight: 1 }}>💧</span>
-                        <span style={{ flex: 1, fontSize: 13.5, fontWeight: 500 }}>{t("ck_water_label")}</span>
+                        <span style={{ flex: 1, fontSize: 13.5, fontWeight: 500 }}>
+                          {cups === 1 ? t("ck_water_label_one") : t("ck_water_label_many", { n: String(cups) })}
+                        </span>
                         <span style={{ fontSize: 12, fontWeight: 700,
                           color: cups >= WATER_GOAL ? "#e0d6ff" : "var(--muted-foreground)" }}>
                           {cups * ML_PER_CUP}ml{cups >= WATER_GOAL ? " ✓" : ""}
