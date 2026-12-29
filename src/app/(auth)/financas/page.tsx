@@ -307,10 +307,15 @@ function DeleteConfirm({ onConfirm, onCancel, lang }: { onConfirm: () => void; o
 
 // ── Trend chart (SVG, sem dependência) ────────────────────────────────────────
 
-function TrendChart({ months, lang }: { months: MonthStat[]; lang: Lang }) {
+function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lang; currency: string }) {
   const W = 320, H = 150, PT = 12, PB = 20, PL = 10, PR = 10;
   const n = months.length;
   const plotH = H - PT - PB;
+  const [sel, setSel] = useState<number | null>(null);
+
+  // Fecha o tooltip quando a janela de meses muda (navegar ou lançar).
+  useEffect(() => setSel(null), [months]);
+
   // Escala cobre do menor valor (o saldo pode ficar negativo) ao maior.
   const min = Math.min(0, ...months.flatMap((m) => [m.despesas, m.receitas, m.saldo]));
   const max = Math.max(1, ...months.flatMap((m) => [m.despesas, m.receitas, m.saldo]));
@@ -323,6 +328,10 @@ function TrendChart({ months, lang }: { months: MonthStat[]; lang: Lang }) {
   const incPts = months.map((m, i) => `${px(i)},${py(m.receitas)}`);
   const saldoPts = months.map((m, i) => `${px(i)},${py(m.saldo)}`);
   const area = `M ${px(0)},${base} L ${expPts.join(" L ")} L ${px(n - 1)},${base} Z`;
+
+  const selIdx = sel != null && sel >= 0 && sel < n ? sel : null;
+  const selM = selIdx != null ? months[selIdx] : null;
+  const hitW = n === 1 ? W : Math.min(44, (W - PL - PR) / (n - 1));
 
   return (
     <div style={{ width: "100%", aspectRatio: "320 / 150" }}>
@@ -342,20 +351,67 @@ function TrendChart({ months, lang }: { months: MonthStat[]; lang: Lang }) {
         <polyline points={expPts.join(" ")} fill="none" stroke={RED} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
         <polyline points={incPts.join(" ")} fill="none" stroke={GREEN} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
         <polyline points={saldoPts.join(" ")} fill="none" stroke={ACCENT} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+
+        {selIdx != null && (
+          <line x1={px(selIdx)} x2={px(selIdx)} y1={PT} y2={base} stroke="rgba(224,214,255,0.35)" strokeWidth="1" strokeDasharray="2 2" />
+        )}
+
         {months.map((m, i) => (
-          <circle key={m.month} cx={px(i)} cy={py(m.despesas)} r="2.5" fill={RED} />
+          <circle key={m.month} cx={px(i)} cy={py(m.despesas)} r={selIdx === i ? 4 : 2.5} fill={RED} />
         ))}
         {months.map((m, i) => (
-          <circle key={`inc-${m.month}`} cx={px(i)} cy={py(m.receitas)} r="2" fill={GREEN} opacity="0.9" />
+          <circle key={`inc-${m.month}`} cx={px(i)} cy={py(m.receitas)} r={selIdx === i ? 3.5 : 2} fill={GREEN} opacity="0.9" />
         ))}
         {months.map((m, i) => (
-          <circle key={`saldo-${m.month}`} cx={px(i)} cy={py(m.saldo)} r="2.5" fill={ACCENT} />
+          <circle key={`saldo-${m.month}`} cx={px(i)} cy={py(m.saldo)} r={selIdx === i ? 4 : 2.5} fill={ACCENT} />
         ))}
+
+        {/* Áreas clicáveis: uma "fatia" por mês */}
+        {months.map((m, i) => (
+          <rect
+            key={`hit-${m.month}`}
+            x={n === 1 ? 0 : px(i) - hitW / 2}
+            y={PT}
+            width={hitW}
+            height={plotH}
+            fill="transparent"
+            style={{ cursor: "pointer" }}
+            onClick={() => setSel((s) => (s === i ? null : i))}
+          />
+        ))}
+
         {months.map((m, i) => (
           <text key={m.month} x={px(i)} y={H - 6} textAnchor="middle" fontSize="9" fill={TEXT_SEC}>
             {monthShort(m.month, lang)}
           </text>
         ))}
+
+        {/* Tooltip com os valores do mês selecionado */}
+        {selM && (() => {
+          const bw = 128, bh = 50, lx = 8;
+          const bx = Math.min(Math.max(px(selIdx!) - bw / 2, 4), W - bw - 4);
+          const by = 2;
+          return (
+            <g pointerEvents="none">
+              <rect x={bx} y={by} width={bw} height={bh} rx={8} fill="rgba(21,21,32,0.96)" stroke="rgba(167,139,250,0.35)" strokeWidth="1" />
+              <text x={bx + lx} y={by + 13} fontSize="8.5" fontWeight="700" fill={TEXT}>
+                {monthShort(selM.month, lang)} {selM.month.slice(0, 4)}
+              </text>
+              <text x={bx + lx} y={by + 25} fontSize="8" fill={TEXT}>
+                {tFn(lang, "fin_entradas")}:{" "}
+                <tspan fill={GREEN} fontWeight="700">{fmt(selM.receitas, currency)}</tspan>
+              </text>
+              <text x={bx + lx} y={by + 36} fontSize="8" fill={TEXT}>
+                {tFn(lang, "fin_despesas")}:{" "}
+                <tspan fill={RED} fontWeight="700">{fmt(selM.despesas, currency)}</tspan>
+              </text>
+              <text x={bx + lx} y={by + 47} fontSize="8" fill={TEXT}>
+                {tFn(lang, "fin_saldo")}:{" "}
+                <tspan fill={ACCENT} fontWeight="700">{fmt(selM.saldo, currency)}</tspan>
+              </text>
+            </g>
+          );
+        })()}
       </svg>
     </div>
   );
@@ -762,7 +818,7 @@ export default function FinancasPage() {
                       {tFn(lang, "fin_saldo")}
                     </span>
                   </div>
-                  <TrendChart months={stats} lang={lang} />
+                  <TrendChart months={stats} lang={lang} currency={currency} />
                 </div>
               </div>
             )}
