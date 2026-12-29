@@ -65,5 +65,5 @@ export function useViewportHeight() {
     };
   }, [handleViewportChange]);
 
-  return { viewportH, keyboardOpen };
+  return { viewportH, keyboardOpen, keyboardHeight: Math.max(0, fullHeightRef.current - viewportH) };
 }

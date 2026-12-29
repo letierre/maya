@@ -102,10 +102,14 @@ export function PlanningCompanion({
   const [collapsedPatterns, setCollapsedPatterns] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
-  // Altura visível do viewport (com resizes-content, encolhe quando o teclado abre)
-  // — o chat usa isso para encolher e caber no espaço que sobra com o teclado à mostra.
-  const { viewportH } = useViewportHeight();
-  const chatMaxHeight = viewportH > 200 ? viewportH - 164 : undefined;
+  // Altura visível do viewport (encolhe quando o teclado abre). Como o painel é
+  // um `position: fixed` ancorado embaixo, ele não acompanha o teclado sozinho —
+  // por isso, quando o teclado abre, o painel sobe `keyboardHeight` e passa a
+  // encostar em cima do teclado (gap de 8px) em vez de ficar atrás dele.
+  const { viewportH, keyboardOpen, keyboardHeight } = useViewportHeight();
+  const measured = viewportH > 200;
+  const chatBottom = keyboardOpen && measured ? keyboardHeight + 8 : 148;
+  const chatMaxHeight = measured ? viewportH - (keyboardOpen ? 24 : 164) : undefined;
 
   // Mantém o scroll no fim da conversa (nova mensagem / abrir painel)
   useEffect(() => {
@@ -348,7 +352,7 @@ export function PlanningCompanion({
 
       {/* Painel do chat da Maya estrategista — nasce do botão (direita) e sobe pra cima */}
       <div style={{
-        position: "fixed", right: 20, bottom: 148,
+        position: "fixed", right: 20, bottom: chatBottom,
         width: "min(88vw, 400px)", zIndex: 110,
         maxHeight: chatMaxHeight ?? "70vh", minHeight: 200,
         background: "#151520", border: "1px solid rgba(167,139,250,0.15)", borderRadius: 18,
@@ -356,7 +360,7 @@ export function PlanningCompanion({
         transformOrigin: "bottom right",
         transform: chatOpen ? "translateX(0) scale(1)" : "translateX(56px) scale(0.92)",
         opacity: chatOpen ? 1 : 0,
-        transition: "transform .32s cubic-bezier(.22,.9,.24,1), opacity .25s ease",
+        transition: "transform .32s cubic-bezier(.22,.9,.24,1), opacity .25s ease, bottom .18s ease",
         display: "flex", flexDirection: "column",
         overflow: "hidden",
         pointerEvents: chatOpen ? "auto" : "none",
