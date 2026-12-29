@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { getLocalDate, getLocalYesterday, getWeekMondayDate } from "@/lib/utils";
+import { getLocalDate, getLocalYesterday, getWeekMondayDate, addDaysToYMD } from "@/lib/utils";
 import { t as tt, type Lang } from "@/lib/i18n";
 import {
   nextAlertMemory,
@@ -18,6 +18,7 @@ import {
   SPENDING_THRESHOLD,
 } from "@/lib/maya-constants";
 import { getGoalActivityLatestMs } from "@/lib/goal-activity";
+import { filterActiveAgenda } from "@/lib/agenda-repeat";
 
 /**
  * Motor ÚNICO de sinais da Maya. Todas as superfícies (care-list "o que cuidar",
@@ -675,63 +676,74 @@ function detectPlan(
   return results;
 }
 
-function calculateMetrics(current: WeekData, history: WeekData[], lang: Lang): PlanAnalytics {
+function calculateMetrics(current: WeekData, history: WeekData[], agendaRows: any[], lang: Lang): PlanAnalytics {
   const lifeAreas = Object.keys(AREA_KEYS).filter((k) => k !== "outros");
 
-  // Mais forte: maior % de conclusão entre as áreas com algo já feito.
-  // Se nada foi concluído ainda, mostra a área com mais tarefas (foco atual da
-  // semana) — assim o indicador nunca fica vazio quando há plano.
-  let strongest = "—";
-  let strongestTasks = 0;
-  let bestPct = -1;
-  for (const [key, tot] of Object.entries(current.totalByArea)) {
-    if (key === "outros" || tot === 0) continue;
-    const done = current.doneByArea[key] || 0;
-    const pct = done / tot;
-    if (done > 0 && pct > bestPct) { bestPct = pct; strongest = areaLabel(key, lang); }
-    if (tot > strongestTasks) strongestTasks = tot;
-  }
-  if (strongest === "—") {
-    for (const [key, tot] of Object.entries(current.totalByArea)) {
-      if (key === "outros" || tot === 0) continue;
-      if (tot === strongestTasks) { strongest = areaLabel(key, lang); break; }
+  // Mesma fonte da Roda da Vida: tarefas do plano + compromissos/tarefas criados
+  // direto na agenda na semana — senão os indicadores contradizem a roda.
+  const agendaTasks = (agendaRows ?? [])
+    .filter((a: any) => a.area && a.area !== "outros")
+    .map((a: any) => ({ area: a.area, status: a.status === "concluida" ? "concluida" : "pendente" }));
+  const merged = computeAreaStats([...current.tasks, ...agendaTasks]);
+  const totalByArea = merged.totalByArea;
+  const doneByArea = merged.doneByArea;
+
+  const areasWithItems = lifeAreas
+    .filter((k) => (totalByArea[k] ?? 0) > 0)
+    .map((k) => ({ key: k, total: totalByArea[k], done: doneByArea[k] ?? 0 }));
+
+  // ── Mais forte: maior taxa de conclusão, mas só entre áreas com algo concluído.
+  //    Sem nada concluído ainda, não há "mais forte" — mostrar "—" (em vez de
+  //    apontar uma área que ainda não começou como se fosse a melhor).
+  let strongestKey: string | null = null;
+  let strongestPct = -1;
+  let strongestDone = 0;
+  for (const a of areasWithItems) {
+    if (a.done <= 0) continue;
+    const pct = a.done / a.total;
+    if (pct > strongestPct || (pct === strongestPct && a.done > strongestDone)) {
+      strongestPct = pct;
+      strongestDone = a.done;
+      strongestKey = a.key;
     }
   }
+  const strongest = strongestKey ? areaLabel(strongestKey, lang) : "—";
 
-  // Precisa de atenção: menor % de conclusão entre as áreas ainda incompletas,
-  // com desempate pela maior quantidade de tarefas pendentes.
-  let weakest = "—";
-  let worstPct = Infinity;
+  // ── Precisa de atenção: menor taxa de conclusão entre as áreas incompletas,
+  //    sem repetir a área "mais forte" quando existe outra opção.
+  const incomplete = areasWithItems.filter((a) => a.done < a.total);
+  let weakestKey: string | null = null;
+  let weakestPct = Infinity;
   let weakestPending = -1;
-  for (const [key, tot] of Object.entries(current.totalByArea)) {
-    if (key === "outros" || tot === 0) continue;
-    const done = current.doneByArea[key] || 0;
-    if (done >= tot) continue; // área já 100% concluída
-    const pct = done / tot;
-    const pending = tot - done;
-    if (pct < worstPct || (pct === worstPct && pending > weakestPending)) {
-      worstPct = pct;
+  for (const a of incomplete) {
+    if (a.key === strongestKey && incomplete.length > 1) continue;
+    const pct = a.done / a.total;
+    const pending = a.total - a.done;
+    if (pct < weakestPct || (pct === weakestPct && pending > weakestPending)) {
+      weakestPct = pct;
       weakestPending = pending;
-      weakest = areaLabel(key, lang);
+      weakestKey = a.key;
     }
   }
+  const weakest = weakestKey ? areaLabel(weakestKey, lang) : "—";
 
-  // Equilíbrio: quão distribuída a semana está entre as 8 áreas da vida.
-  // Áreas SEM tarefas contam como 0 — senão uma semana 100% em uma área
-  // pareceria "equilibrada" (o bug anterior só olhava áreas com tarefas).
-  const total = lifeAreas.reduce((s, k) => s + (current.totalByArea[k] || 0), 0);
+  // ── Equilíbrio: quão distribuída a semana está entre as 8 áreas da vida.
+  //    Áreas SEM itens contam como 0 — senão uma semana 100% numa área pareceria
+  //    "equilibrada" (o bug anterior só olhava áreas com itens).
+  const total = lifeAreas.reduce((s, k) => s + (totalByArea[k] ?? 0), 0);
   let balance: number | null = null;
   if (total > 0) {
     const n = lifeAreas.length;
     const ideal = 1 / n;
-    const deviations = lifeAreas.map((k) => Math.abs(((current.totalByArea[k] || 0) / total) - ideal));
+    const deviations = lifeAreas.map((k) => Math.abs(((totalByArea[k] ?? 0) / total) - ideal));
     const avgDeviation = deviations.reduce((s, d) => s + d, 0) / n;
     // Desvio máximo: tudo concentrado em uma única área.
     const maxDeviation = (2 * (n - 1)) / (n * n);
     balance = Math.round(Math.max(0, Math.min(100, 100 * (1 - avgDeviation / maxDeviation))));
   }
 
-  // Variação: total de tarefas vs a semana anterior mais recente com dados.
+  // ── Variação: volume planejado desta semana vs semana anterior (só o plano,
+  //    para as duas semanas terem a mesma régua de comparação).
   let variation: number | null = null;
   if (current.totalTasks > 0 && history.length > 0) {
     const lastWeek = history[0];
@@ -809,6 +821,7 @@ export async function computeSignals(
   const admin = getSupabaseAdmin();
   const today = getLocalDate();
   const weekStart = opts?.weekStart || getWeekMondayDate();
+  const weekEnd = addDaysToYMD(weekStart, 6);
   const firstName = profile?.firstName || "";
   const gender = profile?.gender || "nao_dizer";
   const lang: Lang = (profile?.language as Lang) || "pt";
@@ -830,6 +843,7 @@ export async function computeSignals(
     { data: financial },
     { data: lastDiary },
     { data: prefs },
+    agendaRes,
     currentPlanRes,
     ...planRes
   ] = await Promise.all([
@@ -840,6 +854,7 @@ export async function computeSignals(
     admin.from("financial_transactions").select("amount, type").eq("user_id", userId).gte("date", `${today.slice(0, 7)}-01`).lte("date", `${today.slice(0, 7)}-31`),
     admin.from("diary_entries").select("date").eq("user_id", userId).order("date", { ascending: false }).limit(1),
     admin.from("user_preferences").select("context").eq("user_id", userId).single(),
+    admin.from("agenda_items").select("title, date, start_time, end_time, repeat_type, excluded, area, status").eq("user_id", userId).gte("date", weekStart).lte("date", weekEnd),
     admin.from("weekly_plans").select("*, weekly_tasks(*)").eq("user_id", userId).eq("week_start", weekStart).maybeSingle(),
     ...weekStarts.slice(1).map((ws) =>
       admin.from("weekly_plans").select("*, weekly_tasks(*)").eq("user_id", userId).eq("week_start", ws).maybeSingle()
@@ -894,7 +909,7 @@ export async function computeSignals(
   const plan = detectPlan(current, history, ctx.goals, ctx.sleepLogs, lang);
 
   const signals = mergeSignals(care, nudge, plan, firstName, gender, lang);
-  const metrics = calculateMetrics(current, history, lang);
+  const metrics = calculateMetrics(current, history, filterActiveAgenda((agendaRes?.data ?? []) as any[]), lang);
 
   // ── Memória de recorrência: há quantos dias cada alerta vem disparando ──
   // (só os de bem-estar — care/nudge — não os insights de planejamento).
