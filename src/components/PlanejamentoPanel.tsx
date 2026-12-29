@@ -118,6 +118,9 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
   const [planningMode, setPlanningMode] = useState<"view" | "plan">("view");
   const [companionLoading, setCompanionLoading] = useState(true);
   const [companionData, setCompanionData] = useState<PlanningCompanionResponse | null>(null);
+  // Chave da última análise (semana + estado do plano) — permite reaproveitar a
+  // análise em vez de refazer quando o usuário só alterna entre Visualizar e Planejar.
+  const companionCacheKeyRef = useRef<string | null>(null);
   const [firstName, setFirstName] = useState("");
   const [activeGoals, setActiveGoals] = useState<any[]>([]);
   const [activeCycle, setActiveCycle] = useState<QuarterlyCycle | null>(null);
@@ -382,15 +385,18 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
   const requestCompanion = async () => {
     setCompanionLoading(true);
     try {
+      const planState = buildPlanState();
       const res = await fetch("/api/maya/planning-companion", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weekStart: currentWeekStart, planState: buildPlanState() }),
+        body: JSON.stringify({ weekStart: currentWeekStart, planState }),
       });
       const data = await res.json();
       setCompanionData(data);
+      companionCacheKeyRef.current = `${currentWeekStart}|${JSON.stringify(planState)}`;
     } catch {
       setCompanionData(null);
+      companionCacheKeyRef.current = null;
     } finally {
       setCompanionLoading(false);
     }
@@ -398,10 +404,19 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
 
   // Auto-análise: ao entrar no modo Planejar (e ao trocar de semana), a Maya
   // já assume a conversa — só depois que o plano/tarefas da semana carregaram.
+  // Se nada do plano mudou desde a última análise, reaproveita em vez de refazer
+  // do zero (alternar entre Visualizar e Planejar não custa uma chamada nova).
   useEffect(() => {
-    if (planningMode === "plan" && !loading) requestCompanion();
+    if (planningMode !== "plan" || loading) return;
+    const key = `${currentWeekStart}|${JSON.stringify(buildPlanState())}`;
+    if (key === companionCacheKeyRef.current) {
+      setCompanionLoading(false);
+      return;
+    }
+    requestCompanion();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planningMode, loading, currentWeekStart]);
+  }, [planningMode, loading, currentWeekStart, buildPlanState]);
+
 
   // Avisa a BottomNav global para sumir enquanto o modo Planejar está ativo
   // (menos distração) e voltar ao sair/mudar de hub.
@@ -639,11 +654,11 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     setShowAddTask(true);
   };
 
-  // Ao entrar no modo planejar, zera a análise anterior e dispara a análise automática
+  // Ao entrar no modo planejar, mantém a análise anterior quando existe (evita
+  // refazer do zero a cada alternância) e só dispara uma nova quando o plano mudou.
   const handleModeChange = (mode: "view" | "plan") => {
     setPlanningMode(mode);
-    if (mode === "plan") {
-      setCompanionData(null);
+    if (mode === "plan" && companionData === null) {
       setCompanionLoading(true);
     }
   };
