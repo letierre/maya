@@ -122,7 +122,8 @@ export async function GET(req: NextRequest) {
     weeklyToday = wt ?? [];
   }
 
-  // Histórico: status manuais + agenda concluída (para o streak)
+  // Histórico: status manuais + agenda concluída + tarefas da semana concluídas
+  // (para o streak).
   const { data: stored } = await admin
     .from("goal_daily_status")
     .select("goal_id, date, status")
@@ -140,18 +141,52 @@ export async function GET(req: NextRequest) {
     .gte("date", from)
     .lte("date", date);
 
+  // Tarefas da semana concluídas também avançam a meta: deriva a data real de
+  // cada tarefa de week_start + day_of_week (o streak não pode ignorar hábitos
+  // que só existem como tarefa da semana, não como agenda).
+  const { data: weekPlans } = await admin
+    .from("weekly_plans")
+    .select("id, week_start")
+    .eq("user_id", user.id)
+    .gte("week_start", mondayOf(from))
+    .lte("week_start", mondayOf(date));
+
+  const weekStartById = new Map<string, string>((weekPlans ?? []).map((p: any) => [p.id, p.week_start]));
+  const weekPlanIds = [...weekStartById.keys()];
+  let weeklyHistory: { date: string; linked_goal_id: string }[] = [];
+  if (weekPlanIds.length > 0) {
+    const { data: wtHist } = await admin
+      .from("weekly_tasks")
+      .select("linked_goal_id, day_of_week, weekly_plan_id")
+      .eq("user_id", user.id)
+      .eq("status", "concluida")
+      .in("weekly_plan_id", weekPlanIds)
+      .in("linked_goal_id", goalIds);
+    weeklyHistory = (wtHist ?? [])
+      .map((t: any) => {
+        const ws = weekStartById.get(t.weekly_plan_id);
+        if (!ws) return null;
+        return { linked_goal_id: t.linked_goal_id, date: addDays(ws, t.day_of_week ?? 0) };
+      })
+      .filter((x): x is { date: string; linked_goal_id: string } => !!x)
+      .filter((x) => x.date >= from && x.date <= date);
+  }
+
   const manualByGoalDate = new Map<string, string>();
   for (const s of stored ?? []) manualByGoalDate.set(`${s.goal_id}|${s.date}`, s.status);
 
-  const agendaDatesByGoal = new Map<string, Set<string>>();
-  for (const a of agendaHistory ?? []) {
-    if (!agendaDatesByGoal.has(a.linked_goal_id)) agendaDatesByGoal.set(a.linked_goal_id, new Set());
-    agendaDatesByGoal.get(a.linked_goal_id)!.add(a.date);
-  }
+  const activityDatesByGoal = new Map<string, Set<string>>();
+  const addActivity = (goalId: string, d: string) => {
+    if (!activityDatesByGoal.has(goalId)) activityDatesByGoal.set(goalId, new Set());
+    activityDatesByGoal.get(goalId)!.add(d);
+  };
+  for (const a of agendaHistory ?? []) addActivity(a.linked_goal_id, a.date);
+  for (const w of weeklyHistory) addActivity(w.linked_goal_id, w.date);
 
-  // "Avançou" num dia passado = status manual 'avançou' OU agenda concluída naquele dia.
+  // "Avançou" num dia passado = status manual 'avançou' OU atividade concluída
+  // naquele dia (agenda ou tarefa da semana ligada à meta).
   const advancedOn = (goalId: string, d: string): boolean =>
-    manualByGoalDate.get(`${goalId}|${d}`) === "avançou" || agendaDatesByGoal.get(goalId)?.has(d) === true;
+    manualByGoalDate.get(`${goalId}|${d}`) === "avançou" || activityDatesByGoal.get(goalId)?.has(d) === true;
 
   const statuses = goalList.map((goal) => {
     const doneToday = [

@@ -5,6 +5,7 @@ import { habitAnswered } from "@/lib/checkin-answered";
 import { getMoodById, getMoodLabel } from "@/lib/checkin-moods";
 import { embedQuery, toPgVector } from "@/lib/embeddings";
 import { logError } from "@/lib/error-log";
+import { getGoalActivityLatestMs } from "@/lib/goal-activity";
 import type {
   GoalSummary,
   WeekPlanSummary,
@@ -43,6 +44,8 @@ export interface MayaContext {
   preferences: string[];
   memorySummaries: string[];
   rawGoals: Record<string, unknown>[];
+  /** Meta → timestamp (ms) da atividade concluída mais recente (agenda + semana). */
+  goalActivityMs: Map<string, number>;
   weekPlanRaw: Record<string, unknown> | null;
   sleepLogs: Record<string, unknown>[];
   chatMessages: { role: string; content: string; created_at?: string }[];
@@ -207,6 +210,7 @@ export async function fetchMayaContext(
     preferences: [],
     memorySummaries: [],
     rawGoals: [],
+    goalActivityMs: new Map(),
     weekPlanRaw: null,
     sleepLogs: [],
     chatMessages: [],
@@ -241,6 +245,13 @@ export async function fetchMayaContext(
       case "agendaItems": ctx.agendaItems = res?.data ?? []; break;
       case "quarterlyCycle": ctx.quarterlyCycle = res?.data ?? null; break;
     }
+  }
+
+  // Atividade concluída ligada às metas (agenda + semana) — hábitos/rotinas que
+  // ajudam a meta contam como "trabalhei nela", mesmo sem ser um passo concluído.
+  const activeGoalIds = ctx.rawGoals.map((g) => (g.id as string) ?? "").filter(Boolean);
+  if (activeGoalIds.length > 0) {
+    ctx.goalActivityMs = await getGoalActivityLatestMs(admin, userId, activeGoalIds);
   }
 
   return ctx;
@@ -280,7 +291,11 @@ function goalActivityMatch(title: string, positives: string[]): string | null {
 /** Resumo de metas ativas (unifica os 3 cálculos anteriores; usa `target_date`).
  *  `todayPositives` são as atividades do check-in de HOJE — se uma meta foi
  *  trabalhada hoje, `daysInactive` zera e `activityToday` marca o avanço. */
-export function buildGoalSummaries(rawGoals: Record<string, unknown>[], todayPositives: string[] = []): GoalSummary[] {
+export function buildGoalSummaries(
+  rawGoals: Record<string, unknown>[],
+  todayPositives: string[] = [],
+  goalActivityMs: Map<string, number> = new Map(),
+): GoalSummary[] {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -297,6 +312,10 @@ export function buildGoalSummaries(rawGoals: Record<string, unknown>[], todayPos
         timestamps.push(new Date(a.updated_at as string).getTime());
       }
     }
+    // Hábitos/rotinas concluídos na agenda ou na semana também contam como
+    // "trabalhei na meta" — zera daysInactive quando feitos hoje.
+    const activityMs = goalActivityMs.get(g.id as string);
+    if (activityMs) timestamps.push(activityMs);
     const lastActive = new Date(Math.max(...timestamps));
     lastActive.setHours(0, 0, 0, 0);
     const activityToday = goalActivityMatch(g.title as string, todayPositives);
@@ -471,7 +490,7 @@ export function toMayaInput(ctx: MayaContext, p: MayaInputProfile): MayaInput {
     streak: computeStreak(ctx.checkIns),
     currentHour: p.currentHour,
     currentDate: p.currentDate,
-    activeGoals: buildGoalSummaries(ctx.rawGoals, todayPositives),
+    activeGoals: buildGoalSummaries(ctx.rawGoals, todayPositives, ctx.goalActivityMs),
     weekPlan: buildWeekPlanSummary(ctx.weekPlanRaw),
     language: p.language,
     specialistSummaries: buildSpecialistSummaries(ctx.latestInsights),

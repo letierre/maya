@@ -17,6 +17,7 @@ import {
   BAD_MEAL_CLASSIFICATIONS,
   SPENDING_THRESHOLD,
 } from "@/lib/maya-constants";
+import { getGoalActivityLatestMs } from "@/lib/goal-activity";
 
 /**
  * Motor ÚNICO de sinais da Maya. Todas as superfícies (care-list "o que cuidar",
@@ -165,6 +166,8 @@ interface SignalContext {
   currentPlan: any | null;   // weekly_plan atual (+ weekly_tasks)
   planHistory: any[];        // 4 semanas anteriores (+ weekly_tasks), mais recente primeiro
   hasMedication: boolean;
+  /** Meta → timestamp (ms) da atividade concluída mais recente (agenda + semana). */
+  goalActivityMs: Map<string, number>;
   today: string;
 }
 
@@ -353,6 +356,9 @@ function detectNudge(ctx: SignalContext, firstName: string, gender: string, lang
       const stages = (g.goal_stages as any[]) || [];
       const timestamps = [new Date(g.updated_at).getTime()];
       for (const s of stages) timestamps.push(new Date(s.updated_at).getTime());
+      // Hábitos/rotinas concluídos na agenda ou na semana também contam.
+      const activityMs = ctx.goalActivityMs.get(g.id);
+      if (activityMs) timestamps.push(activityMs);
       const lastActive = Math.max(...timestamps);
       const daysInactive = Math.floor((nowDate.getTime() - lastActive) / 86_400_000);
       if (daysInactive >= 7) {
@@ -849,6 +855,15 @@ export async function computeSignals(
     dedupedSleep.push(s);
   }
 
+  // Atividade concluída ligada às metas (agenda + semana) — para o cálculo de
+  // "meta parada" não ignorar hábitos/rotinas que ajudam a meta mesmo sem serem
+  // um passo (goal_stage) concluído.
+  const goalActivityMs = await getGoalActivityLatestMs(
+    admin,
+    userId,
+    (goals ?? []).map((g: any) => g.id as string),
+  );
+
   const ctx: SignalContext = {
     checkIns: (checkIns ?? []) as any[],
     sleepLogs: dedupedSleep,
@@ -859,6 +874,7 @@ export async function computeSignals(
     currentPlan: currentPlanRes.data ?? null,
     planHistory: planRes.map((r) => r.data).filter(Boolean) as any[],
     hasMedication: (prefs?.context as any)?.has_medication === true,
+    goalActivityMs,
     today,
   };
 

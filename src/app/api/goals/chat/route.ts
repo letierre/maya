@@ -4,6 +4,7 @@ import { hasActiveSubscription, subscriptionRequired } from "@/lib/subscription-
 import { NextResponse } from "next/server";
 import { getWeekMondayDate } from "@/lib/utils";
 import { callLLM, responseLanguageLine } from "@/lib/llm";
+import { getGoalActivityLatestMs } from "@/lib/goal-activity";
 import type { Goal, GoalStage, GoalAction } from "@/types";
 
 const AREA_LABELS: Record<string, string> = {
@@ -12,19 +13,24 @@ const AREA_LABELS: Record<string, string> = {
   familia: "Família", lazer: "Lazer", espiritualidade: "Espiritualidade",
 };
 
-function daysSince(dateStr: string): number {
-  return Math.floor((Date.now() - new Date(dateStr).getTime()) / 86_400_000);
-}
-
 function buildGoalsCoachPrompt(
   userName: string,
   goals: (Goal & { goal_stages: (GoalStage & { goal_actions: GoalAction[] })[] })[],
   weekPlan: { main_focus: string; focus_goal_ids: string[] } | null,
   weekReview: { biggest_win: string; blocked_lesson: string; week_score: number } | null,
+  goalActivityMs: Map<string, number>,
   currentHour: number,
   language: string
 ): string {
   const greeting = currentHour < 12 ? "manhã" : currentHour < 18 ? "tarde" : "noite";
+
+  // "Última atividade" da meta considera também tarefas/compromissos da agenda e
+  // tarefas da semana concluídos e ligados à meta — hábitos que ajudam mesmo sem
+  // ser um passo concluído.
+  const inactiveDays = (g: (typeof goals)[number]): number => {
+    const lastActivity = Math.max(new Date(g.updated_at).getTime(), goalActivityMs.get(g.id) ?? 0);
+    return Math.floor((Date.now() - lastActivity) / 86_400_000);
+  };
 
   const goalsBlock = goals.map((g) => {
     const stages = g.goal_stages ?? [];
@@ -35,7 +41,7 @@ function buildGoalsCoachPrompt(
     const progressPct = totalStages > 0 ? Math.round((doneStages / totalStages) * 100) : 0;
 
     const lastUpdate = g.updated_at;
-    const inactive = daysSince(lastUpdate);
+    const inactive = inactiveDays(g);
 
     const nextAction = stages
       .filter((s) => s.status !== "concluida")
@@ -70,8 +76,8 @@ ${weekReview ? `- Revisão feita: Maior vitória: "${weekReview.biggest_win}" | 
     : "## SEMANA ATUAL\n- Plano semanal ainda não criado para esta semana";
 
   const alerts = goals
-    .filter((g) => daysSince(g.updated_at) >= 14)
-    .map((g) => `⚠️ "${g.title}" inativa há ${daysSince(g.updated_at)} dias`);
+    .filter((g) => inactiveDays(g) >= 14)
+    .map((g) => `⚠️ "${g.title}" inativa há ${inactiveDays(g)} dias`);
 
   return `Você é Maya, coach de metas e bem-estar de ${userName || "o usuário"}.
 
@@ -145,6 +151,7 @@ export async function POST(req: Request) {
   ]);
 
   const goals = (goalsRes.data ?? []) as (Goal & { goal_stages: (GoalStage & { goal_actions: GoalAction[] })[] })[];
+  const goalActivityMs = await getGoalActivityLatestMs(admin, userId, goals.map((g) => g.id));
   const plan = planRes.data;
   const weekPlan = plan
     ? { main_focus: plan.main_focus, focus_goal_ids: (plan.weekly_focus_goals ?? []).map((f: { goal_id: string }) => f.goal_id) }
@@ -159,7 +166,7 @@ export async function POST(req: Request) {
   const { data: prefs } = await admin.from("user_preferences").select("context").eq("user_id", userId).maybeSingle();
   const lang = ((prefs?.context as Record<string, unknown> | undefined)?.language as string) || "pt";
 
-  const systemPrompt = buildGoalsCoachPrompt(userName, goals, weekPlan, weekReview, brHour, lang);
+  const systemPrompt = buildGoalsCoachPrompt(userName, goals, weekPlan, weekReview, goalActivityMs, brHour, lang);
 
   try {
     const reply = await callLLMWithHistory(systemPrompt, messages.slice(-20), userId);
