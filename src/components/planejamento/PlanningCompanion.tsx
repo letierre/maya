@@ -9,6 +9,7 @@ import { MayaAvatar } from "@/components/MayaAvatar";
 import { AREA_CONFIG, AREA_ICON_IMAGES, LIFE_AREAS } from "@/lib/planejamento-constants";
 import { photoUrl } from "@/lib/photo-storage";
 import { useTranslation } from "@/lib/useTranslation";
+import { useViewportHeight } from "@/hooks/useViewportHeight";
 import type {
   PlanningCompanionResponse,
   SuggestedTask,
@@ -100,6 +101,11 @@ export function PlanningCompanion({
   const [collapsedFeedback, setCollapsedFeedback] = useState(false);
   const [collapsedPatterns, setCollapsedPatterns] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  // Altura visível do viewport (com resizes-content, encolhe quando o teclado abre)
+  // — o chat usa isso para encolher e caber no espaço que sobra com o teclado à mostra.
+  const { viewportH } = useViewportHeight();
+  const chatMaxHeight = viewportH > 200 ? viewportH - 164 : undefined;
 
   // Mantém o scroll no fim da conversa (nova mensagem / abrir painel)
   useEffect(() => {
@@ -340,15 +346,19 @@ export function PlanningCompanion({
         transition: "opacity .3s ease",
       }} />
 
-      {/* Painel do chat da Maya estrategista — desliza da esquerda */}
+      {/* Painel do chat da Maya estrategista — nasce do botão (direita) e sobe pra cima */}
       <div style={{
-        position: "fixed", top: 0, left: 0, bottom: 0,
+        position: "fixed", right: 20, bottom: 148,
         width: "min(88vw, 400px)", zIndex: 110,
-        background: "#151520", borderRight: "1px solid rgba(167,139,250,0.15)",
-        boxShadow: chatOpen ? "8px 0 40px rgba(0,0,0,0.5)" : "none",
-        transform: chatOpen ? "translateX(0)" : "translateX(-105%)",
-        transition: "transform .32s cubic-bezier(.22,.9,.24,1)",
+        maxHeight: chatMaxHeight ?? "70vh", minHeight: 200,
+        background: "#151520", border: "1px solid rgba(167,139,250,0.15)", borderRadius: 18,
+        boxShadow: chatOpen ? "0 12px 40px rgba(0,0,0,0.55)" : "none",
+        transformOrigin: "bottom right",
+        transform: chatOpen ? "translateX(0) scale(1)" : "translateX(56px) scale(0.92)",
+        opacity: chatOpen ? 1 : 0,
+        transition: "transform .32s cubic-bezier(.22,.9,.24,1), opacity .25s ease",
         display: "flex", flexDirection: "column",
+        overflow: "hidden",
         pointerEvents: chatOpen ? "auto" : "none",
       }}>
         {/* Header */}
@@ -366,7 +376,7 @@ export function PlanningCompanion({
 
         {/* Mensagens */}
         <div ref={chatScrollRef} style={{
-          flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch",
+          flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch",
           padding: "14px 16px", display: "flex", flexDirection: "column", gap: 8,
         }}>
           {chatMessages.length === 0 ? (

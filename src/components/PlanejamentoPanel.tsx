@@ -351,27 +351,33 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
   const buildPlanState = useCallback(() => {
     const areasWithTasks = LIFE_AREAS.filter(a => (taskTotalByArea[a] || 0) > 0);
     const emptyAreas = LIFE_AREAS.filter(a => (taskTotalByArea[a] || 0) === 0);
+    // A Maya precisa enxergar a agenda (compromissos/tarefas criados no hub dia),
+    // não só as tarefas do plano semanal — senão sugere algo que já está na semana.
+    // Mesma fonte usada na Roda da Vida e nos indicadores.
     const areaTasks = LIFE_AREAS
       .map(a => {
-        const list = tasks.filter((t: any) => t.area === a);
+        const planList = tasks.filter((t: any) => t.area === a);
+        const agendaList = agendaItems.filter((it: any) => it.area === a);
+        const all = [...planList, ...agendaList];
         return {
           area: a,
-          total: list.length,
-          done: list.filter((t: any) => t.status === "concluida").length,
-          titles: list.map((t: any) => t.title),
+          total: all.length,
+          done: all.filter((t: any) => t.status === "concluida").length,
+          titles: all.map((t: any) => t.title),
         };
       })
       .filter(x => x.total > 0);
+    const agendaWithArea = agendaItems.filter((it: any) => it.area && it.area !== "outros");
     return {
       stones: [currentPlan?.main_focus, currentPlan?.main_focus_2, currentPlan?.main_focus_3],
       areasWithTasks,
       emptyAreas,
-      totalTasks: tasks.length,
-      doneTasks: tasks.filter((t: any) => t.status === "concluida").length,
+      totalTasks: tasks.length + agendaWithArea.length,
+      doneTasks: tasks.filter((t: any) => t.status === "concluida").length + agendaWithArea.filter((it: any) => it.status === "concluida").length,
       linkedGoalIds: activeGoals.map((g: any) => g.id),
       areaTasks,
     };
-  }, [taskTotalByArea, tasks, currentPlan, activeGoals]);
+  }, [taskTotalByArea, tasks, agendaItems, currentPlan, activeGoals]);
 
   const requestCompanion = async () => {
     setCompanionLoading(true);

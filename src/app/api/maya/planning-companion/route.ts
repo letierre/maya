@@ -199,7 +199,7 @@ ${areasWithList}
 **Áreas VAZIAS (sem nenhuma tarefa):**
 ${emptyList}
 
-**Total:** ${planState.totalTasks} tarefas planejadas, ${planState.doneTasks} concluídas.
+**Total:** ${planState.totalTasks} itens planejados (plano + agenda), ${planState.doneTasks} concluídos.
 ${areaDetailSection}${previousWeeksSection}${quarterlySection}${visionSection}${chatSection}${careSection}
 ### SUA MISSÃO NESTE MODO
 
