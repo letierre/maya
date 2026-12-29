@@ -58,21 +58,14 @@ export async function GET(req: NextRequest) {
     else despesasAcumuladas += amount;
   }
 
-  // Sobra que entra em cada mês (saldo inicial): tudo acumulado antes do 1º dia
-  // do mês. Entra como "entrada" no gráfico de tendência, para o mês não parecer
-  // que só teve gasto quando a sobra do mês anterior bancou as despesas.
-  let running = 0;
-  for (const t of (allData ?? [])) {
-    if ((t.date as string) < start) {
-      const amount = Number(t.amount) || 0;
-      running += t.type === "receita" ? amount : -amount;
-    }
-  }
-  const months = Array.from(totals.entries()).map(([month, v]) => {
-    const sobra = Math.round(running * 100) / 100;
-    running += v.receitas - v.despesas;
-    return { month, receitas: v.receitas, despesas: v.despesas, sobra };
-  });
+  // A linha de "entradas" do gráfico de tendência mostra apenas a receita real
+  // de cada mês — a sobra não entra nela, senão o mesmo valor aparece no mês em
+  // que foi recebido e de novo nos meses seguintes (acúmulo que distorce o gráfico).
+  const months = Array.from(totals.entries()).map(([month, v]) => ({
+    month,
+    receitas: v.receitas,
+    despesas: v.despesas,
+  }));
 
   return NextResponse.json({ months, saldo_acumulado: receitasAcumuladas - despesasAcumuladas });
 }

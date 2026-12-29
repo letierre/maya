@@ -248,7 +248,7 @@ const tabItems: { id: Tab; key: string; icon: React.ComponentType<{ size?: numbe
   { id: "assistant", key: "fin_tab_assistente", icon: Sparkles },
 ];
 
-type MonthStat = { month: string; receitas: number; despesas: number; sobra: number };
+type MonthStat = { month: string; receitas: number; despesas: number };
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
@@ -311,7 +311,7 @@ function TrendChart({ months, lang }: { months: MonthStat[]; lang: Lang }) {
   const W = 320, H = 150, PT = 12, PB = 20, PL = 10, PR = 10;
   const n = months.length;
   const plotH = H - PT - PB;
-  const inc = (m: MonthStat) => Math.max(0, m.receitas + (m.sobra ?? 0));
+  const inc = (m: MonthStat) => Math.max(0, m.receitas);
   const max = Math.max(1, ...months.map((m) => Math.max(m.despesas, inc(m))));
   const px = (i: number) => (n === 1 ? W / 2 : PL + (i / (n - 1)) * (W - PL - PR));
   const py = (v: number) => PT + (1 - v / max) * plotH;
