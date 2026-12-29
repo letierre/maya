@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Target, ChevronLeft, ChevronRight, ChevronDown, TrendingUp, TrendingDown, Wallet, Settings, Repeat, SlidersHorizontal, LayoutGrid, ArrowLeftRight, BarChart3, Sparkles, Download } from "lucide-react";
@@ -308,7 +308,7 @@ function DeleteConfirm({ onConfirm, onCancel, lang }: { onConfirm: () => void; o
 
 // ── Trend chart (SVG, sem dependência) ────────────────────────────────────────
 
-function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lang; currency: string }) {
+function TrendChart({ months, lang, currency, projected }: { months: MonthStat[]; lang: Lang; currency: string; projected?: boolean }) {
   const W = 320, H = 150, PT = 12, PB = 20, PL = 10, PR = 10;
   const n = months.length;
   const plotH = H - PT - PB;
@@ -324,6 +324,7 @@ function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lan
   const py = (v: number) => PT + (1 - (v - min) / (max - min)) * plotH;
   const base = PT + plotH;
   const zeroY = py(0);
+  const dash = projected ? "5 4" : undefined;
 
   const expPts = months.map((m, i) => `${px(i)},${py(m.despesas)}`);
   const incPts = months.map((m, i) => `${px(i)},${py(m.receitas)}`);
@@ -338,22 +339,24 @@ function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lan
   return (
     <div style={{ width: "100%", aspectRatio: "320 / 150" }}>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "100%", display: "block" }}>
-        <defs>
-          <linearGradient id="trendArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgba(255,92,92,0.28)" />
-            <stop offset="100%" stopColor="rgba(255,92,92,0)" />
-          </linearGradient>
-        </defs>
+        {!projected && (
+          <defs>
+            <linearGradient id="trendArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="rgba(255,92,92,0.28)" />
+              <stop offset="100%" stopColor="rgba(255,92,92,0)" />
+            </linearGradient>
+          </defs>
+        )}
         {[0.25, 0.5, 0.75].map((f) => {
           const gy = PT + f * plotH;
           return <line key={f} x1="0" x2={W} y1={gy} y2={gy} stroke="rgba(167,139,250,0.08)" strokeWidth="1" />;
         })}
         <line x1="0" x2={W} y1={zeroY} y2={zeroY} stroke="rgba(255,255,255,0.14)" strokeWidth="1" strokeDasharray="3 3" />
-        <path d={area} fill="url(#trendArea)" />
-        <polyline points={expPts.join(" ")} fill="none" stroke={RED} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-        <polyline points={incPts.join(" ")} fill="none" stroke={GREEN} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-        <polyline points={saldoPts.join(" ")} fill="none" stroke={ACCENT} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-        <polyline points={liqPts.join(" ")} fill="none" stroke={CYAN} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        {!projected && <path d={area} fill="url(#trendArea)" />}
+        <polyline points={expPts.join(" ")} fill="none" stroke={RED} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dash} />
+        <polyline points={incPts.join(" ")} fill="none" stroke={GREEN} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dash} />
+        <polyline points={saldoPts.join(" ")} fill="none" stroke={ACCENT} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dash} />
+        <polyline points={liqPts.join(" ")} fill="none" stroke={CYAN} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dash} />
 
         {selIdx != null && (
           <line x1={px(selIdx)} x2={px(selIdx)} y1={PT} y2={base} stroke="rgba(224,214,255,0.35)" strokeWidth="1" strokeDasharray="2 2" />
@@ -427,6 +430,29 @@ function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lan
   );
 }
 
+function ChartLegend({ lang }: { lang: Lang }) {
+  return (
+    <div style={{ display: "flex", gap: 12, marginBottom: 10, fontSize: 11 }}>
+      <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
+        <span style={{ width: 8, height: 8, borderRadius: "50%", background: RED }} />
+        {tFn(lang, "fin_despesas")}
+      </span>
+      <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
+        <span style={{ width: 8, height: 8, borderRadius: "50%", background: GREEN }} />
+        {tFn(lang, "fin_entradas")}
+      </span>
+      <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
+        <span style={{ width: 8, height: 8, borderRadius: "50%", background: ACCENT }} />
+        {tFn(lang, "fin_saldo")}
+      </span>
+      <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
+        <span style={{ width: 8, height: 8, borderRadius: "50%", background: CYAN }} />
+        {tFn(lang, "fin_total_liquido")}
+      </span>
+    </div>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function FinancasPage() {
@@ -446,7 +472,10 @@ export default function FinancasPage() {
   const [budgets, setBudgets] = useState<FinancialBudget[]>([]);
   const [recurringBudgets, setRecurringBudgets] = useState<FinancialRecurringBudget[]>([]);
   const [stats, setStats] = useState<MonthStat[]>([]);
+  const [projection, setProjection] = useState<MonthStat[]>([]);
   const [saldoAcumulado, setSaldoAcumulado] = useState<number | null>(null);
+  const swipeRef = useRef<HTMLDivElement>(null);
+  const [swipePage, setSwipePage] = useState(0);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>("overview");
@@ -471,6 +500,7 @@ export default function FinancasPage() {
   const load = useCallback(async () => {
     setLoading(true);
     setSaldoAcumulado(null); // evita mostrar saldo acumulado do mês anterior enquanto recarrega
+    setProjection([]);
     try {
       const [prefsRes, txRes, budgetRes, goalsRes, catsRes, recurRes, statsRes] = await Promise.all([
         fetch("/api/preferences").then((r) => r.json()),
@@ -487,6 +517,7 @@ export default function FinancasPage() {
       if (Array.isArray(budgetRes)) setBudgets(budgetRes);
       if (Array.isArray(recurRes)) setRecurringBudgets(recurRes);
       if (Array.isArray(statsRes?.months)) setStats(statsRes.months);
+      if (Array.isArray(statsRes?.projection)) setProjection(statsRes.projection);
       if (typeof statsRes?.saldo_acumulado === "number") setSaldoAcumulado(statsRes.saldo_acumulado);
       if (Array.isArray(goalsRes)) {
         setGoals(goalsRes.filter((g: Goal) => g.area === "financas" && (!g.source || g.source === "financas") && g.status === "ativa"));
@@ -516,6 +547,7 @@ export default function FinancasPage() {
       const statsRes = await fetch(`/api/financas/stats?month=${currentMonth}`).then((r) => r.json()).catch(() => ({}));
       if (typeof statsRes?.saldo_acumulado === "number") setSaldoAcumulado(statsRes.saldo_acumulado);
       if (Array.isArray(statsRes?.months)) setStats(statsRes.months);
+      if (Array.isArray(statsRes?.projection)) setProjection(statsRes.projection);
       toast.success(tFn(lang, "fin_tx_excluida"));
     } catch {
       toast.error(tFn(lang, "fin_erro_excluir_tx"));
@@ -670,7 +702,11 @@ export default function FinancasPage() {
 
   return (
     <div style={{ minHeight: "100dvh", background: PAGE_BG, paddingBottom: 110 }}>
-      <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+      <style>{`
+        @keyframes spin { to { transform: rotate(360deg) } }
+        .fin-swipe::-webkit-scrollbar { display: none; }
+        .fin-swipe { scrollbar-width: none; }
+      `}</style>
 
       {/* ── Header ── */}
       <div style={{
@@ -805,36 +841,54 @@ export default function FinancasPage() {
         {/* ═══ TAB: VISÃO GERAL ═══ */}
         {tab === "overview" && (
           <>
-            {/* Tendência */}
+            {/* Tendência + Projeção (deslize horizontal) */}
             {stats.length > 0 && (
-              <div style={cardStyle}>
-                <div style={{ height: 3, background: `${GRAD}` }} />
-                <div style={{ padding: "14px 16px" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-                    <p style={sectionTitle}>{tFn(lang, "fin_tendencia")}</p>
-                    <span style={{ fontSize: 10, color: TEXT_SEC, fontWeight: 600 }}>{tFn(lang, "fin_ultimos_meses")}</span>
+              <>
+                <div
+                  ref={swipeRef}
+                  className="fin-swipe"
+                  onScroll={(e) => setSwipePage(e.currentTarget.scrollLeft > e.currentTarget.clientWidth * 0.5 ? 1 : 0)}
+                  style={{ display: "flex", gap: 12, overflowX: "auto", scrollSnapType: "x mandatory" }}
+                >
+                  <div style={{ ...cardStyle, flex: "0 0 100%", scrollSnapAlign: "start" }}>
+                    <div style={{ height: 3, background: `${GRAD}` }} />
+                    <div style={{ padding: "14px 16px" }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                        <p style={sectionTitle}>{tFn(lang, "fin_tendencia")}</p>
+                        <span style={{ fontSize: 10, color: TEXT_SEC, fontWeight: 600 }}>{tFn(lang, "fin_ultimos_meses")}</span>
+                      </div>
+                      <ChartLegend lang={lang} />
+                      <TrendChart months={stats} lang={lang} currency={currency} />
+                    </div>
                   </div>
-                  <div style={{ display: "flex", gap: 12, marginBottom: 10, fontSize: 11 }}>
-                    <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
-                      <span style={{ width: 8, height: 8, borderRadius: "50%", background: RED }} />
-                      {tFn(lang, "fin_despesas")}
-                    </span>
-                    <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
-                      <span style={{ width: 8, height: 8, borderRadius: "50%", background: GREEN }} />
-                      {tFn(lang, "fin_entradas")}
-                    </span>
-                    <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
-                      <span style={{ width: 8, height: 8, borderRadius: "50%", background: ACCENT }} />
-                      {tFn(lang, "fin_saldo")}
-                    </span>
-                    <span style={{ display: "flex", alignItems: "center", gap: 5, color: TEXT_SEC }}>
-                      <span style={{ width: 8, height: 8, borderRadius: "50%", background: CYAN }} />
-                      {tFn(lang, "fin_total_liquido")}
-                    </span>
-                  </div>
-                  <TrendChart months={stats} lang={lang} currency={currency} />
+                  {projection.length > 0 && (
+                    <div style={{ ...cardStyle, flex: "0 0 100%", scrollSnapAlign: "start" }}>
+                      <div style={{ height: 3, background: `${GRAD}` }} />
+                      <div style={{ padding: "14px 16px" }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                          <p style={sectionTitle}>{tFn(lang, "fin_projecao")}</p>
+                          <span style={{ fontSize: 10, color: TEXT_SEC, fontWeight: 600 }}>{tFn(lang, "fin_proximos_meses")}</span>
+                        </div>
+                        <ChartLegend lang={lang} />
+                        <TrendChart months={projection} lang={lang} currency={currency} projected />
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
+                {projection.length > 0 && (
+                  <div style={{ display: "flex", justifyContent: "center", gap: 6 }}>
+                    {[0, 1].map((i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        aria-label={i === 0 ? tFn(lang, "fin_tendencia") : tFn(lang, "fin_projecao")}
+                        onClick={() => swipeRef.current?.scrollTo({ left: i * ((swipeRef.current?.clientWidth ?? 0) + 12), behavior: "smooth" })}
+                        style={{ width: 6, height: 6, borderRadius: "50%", border: 0, padding: 0, cursor: "pointer", background: swipePage === i ? ACCENT : "rgba(167,139,250,0.25)" }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
 
             {/* Análises rápidas */}

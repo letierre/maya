@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await supabase
     .from("financial_transactions")
-    .select("date, type, amount")
+    .select("date, type, amount, category")
     .eq("user_id", user.id)
     .gte("date", start)
     .lt("date", endExclusive);
@@ -78,5 +78,43 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  return NextResponse.json({ months, saldo_acumulado: receitasAcumuladas - despesasAcumuladas });
+  // Projeção dos próximos 3 meses: média simples por categoria dos últimos
+  // 5 meses (ou quantos houver), a partir do saldo atual.
+  const projStart = `${addMonths(anchor, -4)}-01`;
+  const projCats = new Map<string, { type: string; total: number }>();
+  const projMonths = new Set<string>();
+  for (const t of (data ?? [])) {
+    if ((t.date as string) < projStart) continue;
+    projMonths.add((t.date as string).slice(0, 7));
+    const key = `${t.type}|${t.category ?? ""}`;
+    const cur = projCats.get(key) ?? { type: t.type as string, total: 0 };
+    cur.total += Number(t.amount) || 0;
+    projCats.set(key, cur);
+  }
+  const denom = projMonths.size;
+  const saldoBase = receitasAcumuladas - despesasAcumuladas;
+  const projection: { month: string; receitas: number; despesas: number; saldo: number; disponivel: number }[] = [];
+  if (denom > 0) {
+    let receitaProj = 0;
+    let despesaProj = 0;
+    for (const c of projCats.values()) {
+      const avg = c.total / denom;
+      if (c.type === "receita") receitaProj += avg;
+      else despesaProj += avg;
+    }
+    let projSaldo = saldoBase;
+    for (let k = 1; k <= 3; k++) {
+      const disponivel = receitaProj + projSaldo;
+      projSaldo += receitaProj - despesaProj;
+      projection.push({
+        month: addMonths(anchor, k),
+        receitas: Math.round(receitaProj * 100) / 100,
+        despesas: Math.round(despesaProj * 100) / 100,
+        saldo: Math.round(projSaldo * 100) / 100,
+        disponivel: Math.round(disponivel * 100) / 100,
+      });
+    }
+  }
+
+  return NextResponse.json({ months, saldo_acumulado: saldoBase, projection });
 }
