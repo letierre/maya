@@ -297,6 +297,11 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     return acc;
   }, [tasks, agendaItems]);
 
+  // Energia total da semana (itens planejados somando todas as áreas) — é a base
+  // de 100% da distribuição, em vez de dividir pelo total de tarefas do plano
+  // (que virava "familia 1000%" quando a agenda tinha mais itens que o plano).
+  const totalEnergy = ALL_AREAS.reduce((s, a) => s + (taskTotalByArea[a] || 0), 0);
+
   const selectedDayTasks = tasks.filter((t: any) => t.day_of_week === selectedDay)
     .sort((a: any, b: any) => (a.position || 0) - (b.position || 0));
   const openTasks = tasks.filter((t: any) => t.day_of_week == null);
@@ -761,13 +766,13 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
       </div>
 
       {/* Energy Distribution */}
-      {tasks.length > 0 && (
+      {totalEnergy > 0 && (
         <div style={{ marginBottom: 20 }}>
           <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#A78BFA" }}>
             {t("plan_distribuicao")}
           </p>
           {ALL_AREAS.filter(a => taskTotalByArea[a] > 0).sort((a, b) => taskTotalByArea[b] - taskTotalByArea[a]).slice(0, 5).map(a => {
-            const pct = tasks.length > 0 ? Math.round((taskTotalByArea[a] / tasks.length) * 100) : 0;
+            const pct = totalEnergy > 0 ? Math.round((taskTotalByArea[a] / totalEnergy) * 100) : 0;
             const areaConf = AREA_CONFIG[a];
             return (
               <div key={a} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
