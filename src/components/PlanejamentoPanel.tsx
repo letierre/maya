@@ -109,6 +109,11 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
   // Métricas da Maya (indicadores fortes/fracos + equilíbrio)
   const [planMetrics, setPlanMetrics] = useState<{ strongest: string; weakest: string; balance: number | null; variation: number | null }>({ strongest: "—", weakest: "—", balance: null, variation: null });
 
+  // Opinião da Maya sobre o plano (modo visualizar)
+  const [planOpinion, setPlanOpinion] = useState<{ feedback: string; patterns: string[] } | null>(null);
+  const [opinionLoading, setOpinionLoading] = useState(false);
+  const [showOpinion, setShowOpinion] = useState(false);
+
   // ── Modo Planejamento ──
   const [planningMode, setPlanningMode] = useState<"view" | "plan">("view");
   const [companionLoading, setCompanionLoading] = useState(true);
@@ -394,6 +399,12 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
     return () => emitPlanningModeChanged(false);
   }, [planningMode]);
 
+  // Ao trocar de semana, descarta a opinião da Maya da semana anterior.
+  useEffect(() => {
+    setShowOpinion(false);
+    setPlanOpinion(null);
+  }, [currentWeekStart]);
+
   const requestAreaSuggestion = async (area: string): Promise<AreaSuggestion | null> => {
     try {
       const res = await fetch("/api/maya/planning-companion", {
@@ -419,6 +430,28 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
       return typeof data?.reply === "string" ? data.reply : "";
     } catch {
       return "";
+    }
+  };
+
+  // Pede a opinião da Maya sobre o plano já montado (modo visualizar).
+  const requestPlanOpinion = async () => {
+    setShowOpinion(true);
+    setOpinionLoading(true);
+    try {
+      const res = await fetch("/api/maya/planning-companion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ weekStart: currentWeekStart, planState: buildPlanState() }),
+      });
+      const data = await res.json();
+      setPlanOpinion({
+        feedback: typeof data?.strategicFeedback === "string" ? data.strategicFeedback : "",
+        patterns: Array.isArray(data?.patterns) ? data.patterns : [],
+      });
+    } catch {
+      setPlanOpinion(null);
+    } finally {
+      setOpinionLoading(false);
     }
   };
 
@@ -672,6 +705,60 @@ export function PlanejamentoPanel({ selectedDate }: { selectedDate?: string }) {
           setStone3(currentPlan?.main_focus_3 ?? "");
         }}
       />
+
+      {/* Opinião da Maya sobre o plano */}
+      <div style={{ marginBottom: 12 }}>
+        {showOpinion ? (
+          <div style={{
+            background: "linear-gradient(135deg, rgba(124,92,255,0.06) 0%, rgba(94,234,212,0.04) 100%)",
+            borderRadius: 16, border: "1px solid rgba(124,92,255,0.1)", padding: "14px 16px",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <p style={{ margin: 0, flex: 1, fontSize: 10, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#A78BFA" }}>
+                🧠 {t("plc_feedback_semanas")}
+              </p>
+              <button type="button" onClick={requestPlanOpinion} disabled={opinionLoading}
+                style={{ background: "none", border: 0, color: "#A78BFA", fontSize: 11, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", opacity: opinionLoading ? 0.5 : 1 }}>
+                {opinionLoading ? t("plc_analisando") : t("plc_revise_plano")}
+              </button>
+              <button type="button" onClick={() => setShowOpinion(false)}
+                style={{ background: "none", border: 0, color: "#9e96b5", fontSize: 14, cursor: "pointer", padding: 0, lineHeight: 1 }}>
+                ✕
+              </button>
+            </div>
+            {opinionLoading ? (
+              <p style={{ margin: 0, fontSize: 13, color: "#9e96b5", display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#7C5CFF", animation: "pulse 1.6s ease-out infinite" }} />
+                {t("plc_analisando")}…
+              </p>
+            ) : planOpinion?.feedback ? (
+              <>
+                <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "#d0c8e8", lineHeight: 1.55 }}>{planOpinion.feedback}</p>
+                {planOpinion.patterns.length > 0 && (
+                  <ul style={{ margin: "10px 0 0", paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
+                    {planOpinion.patterns.map((p, i) => (
+                      <li key={i} style={{ fontSize: 12.5, color: "#d0c8e8", lineHeight: 1.5 }}>{p}</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <p style={{ margin: 0, fontSize: 13, color: "#9e96b5" }}>{t("plc_erro_tentar_novamente")}</p>
+            )}
+          </div>
+        ) : (
+          <button type="button" onClick={requestPlanOpinion}
+            style={{
+              width: "100%", padding: "12px 0", borderRadius: 14,
+              border: "1px solid rgba(124,92,255,0.2)", background: "rgba(124,92,255,0.04)",
+              color: "#A78BFA", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
+              display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+            }}>
+            <span>💡</span>
+            {t("plc_analise_plano")}
+          </button>
+        )}
+      </div>
 
       {/* Energy Distribution */}
       {tasks.length > 0 && (

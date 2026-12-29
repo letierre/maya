@@ -331,21 +331,6 @@ export function PlanningCompanion({
         {applyingAll ? t("plc_montando") : t("plc_montar_plano")}
       </button>
 
-      {/* Reanalisar */}
-      <div style={{ textAlign: "center", marginTop: 20, marginBottom: 8 }}>
-        <button type="button" onClick={onRequestCompanion} disabled={loading}
-          style={{
-            display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 22px",
-            borderRadius: 12, border: "1px solid rgba(124,92,255,0.2)",
-            background: "rgba(124,92,255,0.04)", color: "#A78BFA", fontSize: 12, fontWeight: 600,
-            cursor: loading ? "not-allowed" : "pointer", fontFamily: "inherit",
-            opacity: loading ? 0.5 : 1, transition: "all .15s ease",
-          }}>
-          <Send size={14} />
-          {t("plc_revise_plano")}
-        </button>
-      </div>
-
       {/* Backdrop do chat (some ao abrir; toque fecha) */}
       <div onClick={() => setChatOpen(false)} style={{
         position: "fixed", inset: 0, zIndex: 105,
