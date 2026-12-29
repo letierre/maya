@@ -394,28 +394,28 @@ function TrendChart({ months, lang, currency }: { months: MonthStat[]; lang: Lan
 
         {/* Tooltip com os valores do mês selecionado */}
         {selM && (() => {
-          const bw = 140, bh = 60, lx = 8;
+          const bw = 148, bh = 72, lx = 10;
           const bx = Math.min(Math.max(px(selIdx!) - bw / 2, 4), W - bw - 4);
           const by = 2;
           return (
             <g pointerEvents="none">
               <rect x={bx} y={by} width={bw} height={bh} rx={8} fill="rgba(21,21,32,0.96)" stroke="rgba(167,139,250,0.35)" strokeWidth="1" />
-              <text x={bx + lx} y={by + 13} fontSize="8.5" fontWeight="700" fill={TEXT}>
+              <text x={bx + lx} y={by + 14} fontSize="8.5" fontWeight="700" fill={TEXT}>
                 {monthShort(selM.month, lang)} {selM.month.slice(0, 4)}
               </text>
-              <text x={bx + lx} y={by + 25} fontSize="8" fill={TEXT}>
+              <text x={bx + lx} y={by + 26} fontSize="8" fill={TEXT}>
                 {tFn(lang, "fin_entradas")}:{" "}
                 <tspan fill={GREEN} fontWeight="700">{fmt(selM.receitas, currency)}</tspan>
               </text>
-              <text x={bx + lx} y={by + 36} fontSize="8" fill={TEXT}>
+              <text x={bx + lx} y={by + 37} fontSize="8" fill={TEXT}>
                 {tFn(lang, "fin_despesas")}:{" "}
                 <tspan fill={RED} fontWeight="700">{fmt(selM.despesas, currency)}</tspan>
               </text>
-              <text x={bx + lx} y={by + 47} fontSize="8" fill={TEXT}>
+              <text x={bx + lx} y={by + 48} fontSize="8" fill={TEXT}>
                 {tFn(lang, "fin_saldo")}:{" "}
                 <tspan fill={ACCENT} fontWeight="700">{fmt(selM.saldo, currency)}</tspan>
               </text>
-              <text x={bx + lx} y={by + 58} fontSize="8" fill={TEXT}>
+              <text x={bx + lx} y={by + 59} fontSize="8" fill={TEXT}>
                 {tFn(lang, "fin_total_liquido")}:{" "}
                 <tspan fill={CYAN} fontWeight="700">{fmt(selM.disponivel, currency)}</tspan>
               </text>
