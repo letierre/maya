@@ -356,13 +356,9 @@ function detectNudge(ctx: SignalContext, firstName: string, gender: string, lang
       const lastActive = Math.max(...timestamps);
       const daysInactive = Math.floor((nowDate.getTime() - lastActive) / 86_400_000);
       if (daysInactive >= 7) {
-        const rawTitle: string = g.title || "";
-        const summary = rawTitle
-          .replace(/\d+\s*(kg|kilos|quilos|meses|dias|semanas)/gi, "")
-          .replace(/em\s+\d+\s+\w+/gi, "")
-          .replace(/[\(\)]/g, "")
-          .trim()
-          .slice(0, 40) || "melhorar";
+        // Nome COMPLETO da meta (sem truncar nem remover números): a pessoa
+        // nomeou a meta assim, então o seguimento deve falar o nome inteiro.
+        const summary = (g.title || "").trim() || "melhorar";
         results.push({
           id: "goal_stale", tier: "planejamento", weight: 0, priority: 3, streak: daysInactive,
           emoji: "🎯", title: "Meta parada",
@@ -599,7 +595,7 @@ function detectPlan(
       results.push({
         id: "orphan_goal", tier: "planejamento", weight: 0, priority: 2, streak: 0,
         emoji: "🎯", title: "Meta órfã",
-        description: tt(lang, "plan_orphan_desc", { meta: (g.title || "").slice(0, 40) }),
+        description: tt(lang, "plan_orphan_desc", { meta: (g.title || "").trim() }),
         action: { label: tt(lang, "plan_orphan_action"), href: "/agenda?tab=metas" },
         feed: ["plan"],
       });
