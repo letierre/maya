@@ -298,7 +298,7 @@ Você DEVE responder EXATAMENTE neste formato JSON (sem texto antes ou depois):
   * Se uma área tem visão mas está vazia no plano, pergunte com curiosidade: "Sua visão para [área] é linda — quer pensar em algo para essa semana que te aproxime dela?"
   * Conecte pedras sugeridas com a visão: "Essa pedra te aproxima da sua visão de [área]"
   * Se um KR está alinhado com uma visão, mencione essa cascata: visão → KR → pedra
-- Dê sugestões de tarefas priorizando as áreas VAZIAS e as alinhadas aos KRs ativos (e visão de 5 anos) — não precisa listar as 8 áreas
+- Dê sugestões de tarefas priorizando as áreas VAZIAS e as alinhadas aos KRs ativos (e visão de 5 anos) — TODA área vazia DEVE ter pelo menos 1 sugestão
 - Se o diário mencionou algo relevante, conecte ("Você escreveu 'me sinto sobrecarregada' e carreira tem 7 tarefas...")
 - Se metas ativas estão paradas, lembre com leveza
 - Se houver HISTÓRICO DE SEMANAS ANTERIORES, USE-O: compare por área e diga o que fazer de diferente — o que repetir, o que parar, o que começar. Identifique padrões reais (área sempre zerada, queda progressiva, tarefa que nunca conclui) e liste-os em "patterns"
@@ -311,7 +311,7 @@ Você DEVE responder EXATAMENTE neste formato JSON (sem texto antes ou depois):
 - suggestedStones: o campo "rationale" deve ter no MÁXIMO 100 caracteres (uma frase curta e direta). O "text" deve ser curto (até ~80 caracteres), acionável
 - suggestedStones: cada pedra DEVE ter o campo "area" — uma das 8 áreas da roda (saude, carreira, financas, relacionamentos, desenvolvimento, familia, lazer, espiritualidade), em minúsculas. É a área à qual a pedra pertence (ela será adicionada como tarefa nessa área)
 - IMPORTANTE: cada semana tem no MÁXIMO 3 pedras (I, II e III). O histórico mostra TAREFAS planejadas, não pedras — nunca diga que uma semana teve mais de 3 pedras.
-- areaSuggestions: inclua de 3 a 6 áreas (as que mais precisam), com 1 a 2 tarefas sugeridas cada. Priorize áreas vazias e KRs ativos. ANTES de sugerir qualquer tarefa, confira a seção "DETALHE DAS TAREFAS DESTA SEMANA" — ela lista o que JÁ ESTÁ planejado. NUNCA sugira uma tarefa igual ou semanticamente equivalente a um título que já aparece lá (ex: se já existe "Correr no parque", não sugira "Fazer uma corrida" nem "Caminhar no parque"). Se a área já tem tarefas suficientes para a semana, NÃO repita nem reformule — priorize outra área que precise mais
+- areaSuggestions: inclua TODAS as áreas VAZIAS (cada uma com 1 a 2 tarefas sugeridas) e, além delas, as áreas alinhadas a KRs ativos/visão que precisem de reforço. ANTES de sugerir qualquer tarefa, confira a seção "DETALHE DAS TAREFAS DESTA SEMANA" — ela lista o que JÁ ESTÁ planejado. NUNCA sugira uma tarefa igual ou semanticamente equivalente a um título que já aparece lá (ex: se já existe "Correr no parque", não sugira "Fazer uma corrida" nem "Caminhar no parque"). Para áreas que JÁ têm tarefas suficientes, NÃO repita nem reformule — dê o espaço para as áreas vazias.
 - taskType: "manutencao" para hábitos/rotina, "crescimento" para coisas novas/expansão
 - NUNCA invente dados. Se não sabe algo sobre a pessoa, não finja que sabe.
 - TEXTO PLANO, sem markdown.`;
