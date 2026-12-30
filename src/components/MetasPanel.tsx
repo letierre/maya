@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, ChevronDown, ChevronRight, Check, Trophy, AlertOctagon, Pencil, Trash2 } from "lucide-react";
+import { Plus, Check, Trophy, AlertOctagon, Pencil, Trash2 } from "lucide-react";
 import { GoalCreateSheet } from "@/components/GoalCreateSheet";
 import { GoalDetailSheet } from "@/components/GoalDetailSheet";
 import { QuarterlyOKRPanel } from "@/components/QuarterlyOKRPanel";
@@ -46,7 +46,6 @@ export function MetasPanel() {
   const [weekTasks, setWeekTasks] = useState<any[]>([]);
   const [weekFocus, setWeekFocus] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [showCreate, setShowCreate] = useState(false);
   const [detailGoalId, setDetailGoalId] = useState<string | null>(null);
   const [showMayaPick, setShowMayaPick] = useState(false);
@@ -64,11 +63,8 @@ export function MetasPanel() {
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
 
   // Scroll: efeitos atualizados via ref (sem re-render) para rolagem suave
-  const cascadeRef = useRef<HTMLDivElement>(null);
   const visaoRef = useRef<HTMLDivElement>(null);
   const parallaxRef = useRef<HTMLDivElement>(null);
-  const fioFillRef = useRef<HTMLDivElement>(null);
-  const fioDotRef = useRef<HTMLSpanElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
 
   const refresh = async () => {
@@ -113,15 +109,6 @@ export function MetasPanel() {
   // Scroll effects: atualiza o DOM direto (sem re-render) para rolagem suave.
   useEffect(() => {
     const onScroll = (ev?: Event) => {
-      const el = cascadeRef.current;
-      if (el) {
-        const rect = el.getBoundingClientRect();
-        const vh = window.innerHeight;
-        const total = rect.height - vh;
-        const p = total <= 0 ? 1 : Math.max(0, Math.min(1, -rect.top / total));
-        if (fioFillRef.current) fioFillRef.current.style.height = `${p * 100}%`;
-        if (fioDotRef.current) fioDotRef.current.style.top = `${p * 100}%`;
-      }
       const visao = visaoRef.current;
       if (visao && parallaxRef.current) {
         const rect = visao.getBoundingClientRect();
@@ -146,29 +133,6 @@ export function MetasPanel() {
       window.removeEventListener("resize", onScroll);
     };
   }, [loading]);
-
-  // Default-expand o "foco" (metas ligadas ao ciclo ativo), senão a 1ª meta ativa
-  useEffect(() => {
-    if (cycles.length === 0 || goals.length === 0) return;
-    const active = cycles.find((c) => c.status === "active");
-    const focusIds = new Set<string>();
-    if (active) {
-      for (const kr of active.key_results ?? []) if (kr.linked_goal_id) focusIds.add(kr.linked_goal_id);
-    }
-    if (focusIds.size === 0) {
-      const first = goals.filter((g) => g.status === "ativa")[0];
-      if (first) focusIds.add(first.id);
-    }
-    setExpanded(focusIds);
-  }, [cycles, goals]);
-
-  const toggleExpand = (id: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
 
   const toggleInfo = (key: string) => {
     setInfoOpen((prev) => {
@@ -304,8 +268,6 @@ export function MetasPanel() {
       krByGoal.get(kr.linked_goal_id)!.push(kr);
     }
   }
-
-  const areasWithGoals = LIFE_AREAS.filter((a) => activeGoals.some((g) => g.area === a));
 
   if (loading) return <p style={{ color: "#9e96b5", fontSize: 13, textAlign: "center", padding: 20 }}>{t("carregando")}</p>;
 
@@ -463,39 +425,10 @@ export function MetasPanel() {
             </div>
           )}
 
-        <div ref={cascadeRef} style={{ position: "relative", paddingLeft: 18 }}>
-          {/* Fio conector (desenha conforme rola) */}
-          <div style={{
-            position: "absolute", left: 5, top: 6, bottom: 6, width: 2.5,
-            background: "var(--surface-border)", borderRadius: 9999,
-          }}>
-            <div ref={fioFillRef} style={{
-              position: "absolute", top: 0, left: 0, right: 0,
-              height: "0%",
-              background: "linear-gradient(180deg, #7C5CFF, #A78BFA)",
-              borderRadius: 9999,
-              boxShadow: "0 0 12px rgba(124,92,255,0.55)",
-            }} />
-            <span ref={fioDotRef} style={{
-              position: "absolute", top: "0%", left: "50%",
-              width: 11, height: 11, borderRadius: "50%",
-              transform: "translate(-50%, -50%)",
-              background: "#A78BFA",
-              boxShadow: "0 0 14px 3px rgba(167,139,250,0.7)",
-            }} />
-          </div>
-
-          {areasWithGoals.map((area) => {
-            const areaGoals = activeGoals.filter((g) => g.area === area);
-            const conf = AREA_CONFIG[area as keyof typeof AREA_CONFIG] || { emoji: "🎯", hue: 270 };
-            return (
-              <div key={area} style={{ marginBottom: 12 }}>
-                <p style={{ margin: "0 0 6px", fontSize: 10, fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", color: "#5a5470" }}>
-                  {conf.emoji} {t(AREA_CONFIG[area as keyof typeof AREA_CONFIG]?.labelKey)}
-                </p>
-
-                {areaGoals.map((goal) => {
-                  const isOpen = expanded.has(goal.id);
+          {activeGoals.length > 0 && (
+            <div style={{ display: "flex", gap: 10, overflowX: "auto", scrollSnapType: "x mandatory", padding: "2px 2px 8px", margin: "0 -2px", WebkitOverflowScrolling: "touch" }}>
+              {activeGoals.map((goal) => {
+                  const conf = AREA_CONFIG[goal.area as keyof typeof AREA_CONFIG] || { emoji: "🎯", hue: 270 };
                   const st = statusByGoal.get(goal.id);
                   const streak = st?.streak ?? 0;
                   const motorList = motorByGoal.get(goal.id) ?? [];
@@ -511,46 +444,42 @@ export function MetasPanel() {
 
                   return (
                     <div key={goal.id} style={{
-                        borderRadius: 14, marginBottom: 8, overflow: "hidden",
-                        border: isOpen ? "1px solid rgba(124,92,255,0.22)" : "1px solid rgba(167,139,250,0.12)",
-                        background: isOpen ? "#171329" : "#14121f",
+                        flex: "0 0 86%", scrollSnapAlign: "start",
+                        display: "flex", flexDirection: "column",
+                        borderRadius: 16, border: "1px solid rgba(167,139,250,0.14)",
+                        background: "#14121f", overflow: "hidden",
                       }}>
                         {/* Header */}
-                        <button type="button" onClick={() => toggleExpand(goal.id)}
-                          style={{
-                            width: "100%", display: "flex", alignItems: "center", gap: 10,
-                            padding: "13px 14px", border: 0, background: "transparent", cursor: "pointer", fontFamily: "inherit",
-                          }}>
-                          <span style={{ fontSize: 22, flexShrink: 0 }}>{conf.emoji}</span>
-                          <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
-                            <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "#e0d6ff", ...(isOpen ? {} : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }}>
-                              {goal.title}
-                            </p>
-                            <p style={{ margin: "2px 0 0", fontSize: 10, color: "#9e96b5" }}>
-                              {effective === "avançou" ? t("meta_avancou_hoje") : effective === "parcial" ? t("meta_parcial_hoje") : effective === "nao" ? t("meta_nao_avancou") : t("meta_sem_registro")}
-                              {streak >= 1 ? ` · 🔥 ${streak} ${streak === 1 ? t("an_dia") : t("an_dias")}` : ""}
-                            </p>
-                            <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap", marginTop: 4 }}>
-                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 9999, background: "rgba(94,234,212,0.08)", border: "1px solid rgba(94,234,212,0.18)", fontSize: 9.5, fontWeight: 700, color: "#5EEAD4", lineHeight: 1.5 }}>
-                                📅 {goal.year ?? currentYear}
-                              </span>
-                              {vision ? (
-                                <span title={vision.statement} style={{ display: "inline-flex", alignItems: "center", gap: 3, maxWidth: "100%", padding: "2px 7px", borderRadius: 9999, background: "rgba(124,92,255,0.08)", border: "1px solid rgba(124,92,255,0.18)", fontSize: 9.5, fontWeight: 600, color: "#A78BFA", lineHeight: 1.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                  🌳 {vision.statement.length > 40 ? vision.statement.slice(0, 40) + "…" : vision.statement}
-                                </span>
-                              ) : (
-                                <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 9999, background: "rgba(255,92,92,0.06)", border: "1px dashed rgba(255,92,92,0.25)", fontSize: 9.5, fontWeight: 600, color: "#FF5C5C", lineHeight: 1.5 }}>
-                                  {t("meta_sem_visao")}
-                                </span>
-                              )}
-                            </div>
+                        <div style={{ padding: "14px 14px 10px", borderBottom: "1px solid rgba(167,139,250,0.06)" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                            <span style={{ fontSize: 18, flexShrink: 0 }}>{conf.emoji}</span>
+                            <span style={{ fontSize: 10, fontWeight: 700, color: "#A78BFA", letterSpacing: ".08em", textTransform: "uppercase" }}>
+                              {t(AREA_CONFIG[goal.area as keyof typeof AREA_CONFIG]?.labelKey)}
+                            </span>
                           </div>
-                          {isOpen ? <ChevronDown size={16} color="#9e96b5" /> : <ChevronRight size={16} color="#9e96b5" />}
-                        </button>
+                          <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#e0d6ff", lineHeight: 1.35 }}>{goal.title}</p>
+                          <p style={{ margin: "4px 0 0", fontSize: 10, color: "#9e96b5" }}>
+                            {effective === "avançou" ? t("meta_avancou_hoje") : effective === "parcial" ? t("meta_parcial_hoje") : effective === "nao" ? t("meta_nao_avancou") : t("meta_sem_registro")}
+                            {streak >= 1 ? ` · 🔥 ${streak} ${streak === 1 ? t("an_dia") : t("an_dias")}` : ""}
+                          </p>
+                          <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 9999, background: "rgba(94,234,212,0.08)", border: "1px solid rgba(94,234,212,0.18)", fontSize: 9.5, fontWeight: 700, color: "#5EEAD4", lineHeight: 1.5 }}>
+                              📅 {goal.year ?? currentYear}
+                            </span>
+                            {vision ? (
+                              <span title={vision.statement} style={{ display: "inline-flex", alignItems: "center", gap: 3, maxWidth: "100%", padding: "2px 7px", borderRadius: 9999, background: "rgba(124,92,255,0.08)", border: "1px solid rgba(124,92,255,0.18)", fontSize: 9.5, fontWeight: 600, color: "#A78BFA", lineHeight: 1.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                🌳 {vision.statement.length > 40 ? vision.statement.slice(0, 40) + "…" : vision.statement}
+                              </span>
+                            ) : (
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 9999, background: "rgba(255,92,92,0.06)", border: "1px dashed rgba(255,92,92,0.25)", fontSize: 9.5, fontWeight: 600, color: "#FF5C5C", lineHeight: 1.5 }}>
+                                {t("meta_sem_visao")}
+                              </span>
+                            )}
+                          </div>
+                        </div>
 
-                        {/* Corpo (cascata) */}
-                        {isOpen && (
-                          <div style={{ padding: "2px 14px 14px", borderTop: "1px solid rgba(167,139,250,0.06)" }}>
+                        {/* Corpo */}
+                        <div style={{ flex: 1, padding: "8px 14px 4px" }}>
                             {/* Porquê */}
                             {goal.why_it_matters ? (
                               <div style={{ padding: "8px 0 6px", borderBottom: "1px solid rgba(167,139,250,0.05)" }}>
@@ -749,14 +678,11 @@ export function MetasPanel() {
                               </button>
                             </div>
                           </div>
-                        )}
                       </div>
                   );
                 })}
-              </div>
-            );
-          })}
-        </div>
+            </div>
+          )}
         </>
       )}
 
