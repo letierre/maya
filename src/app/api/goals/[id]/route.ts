@@ -31,6 +31,29 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const body = await req.json();
   const admin = getSupabaseAdmin();
 
+  // Se a visão vinculada está mudando, valida que ela pertence ao usuário e é da
+  // mesma área da meta (protege contra IDOR e mantém a hierarquia visão→meta).
+  if (body.linked_vision_id) {
+    const { data: vision } = await admin
+      .from("area_visions")
+      .select("id, area")
+      .eq("id", body.linked_vision_id)
+      .eq("user_id", user.id)
+      .single();
+    if (!vision) {
+      return NextResponse.json({ error: "Visão inválida" }, { status: 400 });
+    }
+    const { data: current } = await admin
+      .from("goals")
+      .select("area")
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .single();
+    if (current && vision.area !== current.area) {
+      return NextResponse.json({ error: "Visão inválida para esta área" }, { status: 400 });
+    }
+  }
+
   const { data: goal, error } = await admin
     .from("goals")
     .update({ ...body, updated_at: new Date().toISOString() })

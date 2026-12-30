@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Plus, CheckCircle2, Shield, Trophy, AlertOctagon, Pencil, Trash2, X, Calendar } from "lucide-react";
 import { useTranslation } from "@/lib/useTranslation";
 import { MayaAvatar } from "@/components/MayaAvatar";
+import type { AreaVision } from "@/types";
 
 const AREA_CONFIG: Record<string, { emoji: string; hue: number }> = {
   saude: { emoji: "💚", hue: 160 }, carreira: { emoji: "💼", hue: 220 },
@@ -55,8 +56,9 @@ function AutoTextarea({ value, onChange, placeholder, style, autoFocus }: {
   );
 }
 
-export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string; onClose: () => void; onUpdated: () => void }) {
+export function GoalDetailSheet({ goalId, onClose, onUpdated, visions, readOnly }: { goalId: string; onClose: () => void; onUpdated: () => void; visions?: AreaVision[]; readOnly?: boolean }) {
   const { t } = useTranslation();
+  const visionList = visions ?? [];
   const [goal, setGoal] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [addingStage, setAddingStage] = useState(false);
@@ -72,6 +74,8 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
   const [draftReward, setDraftReward] = useState("");
   const [draftPunishment, setDraftPunishment] = useState("");
   const [draftTargetDate, setDraftTargetDate] = useState("");
+  const [draftYear, setDraftYear] = useState(new Date().getFullYear());
+  const [draftVisionId, setDraftVisionId] = useState("");
   const [draftStages, setDraftStages] = useState<{ id: string; title: string }[]>([]);
   const [draftActions, setDraftActions] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<{ kind: "stage" | "action"; id: string } | null>(null);
@@ -142,6 +146,8 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
     setDraftReward(goal.reward || "");
     setDraftPunishment(goal.punishment || "");
     setDraftTargetDate(goal.target_date || "");
+    setDraftYear(goal.year ?? new Date().getFullYear());
+    setDraftVisionId(goal.linked_vision_id ?? "");
     setDraftStages((goal.goal_stages || []).map((s: any) => ({ id: s.id, title: s.title || "" })));
     const acts: Record<string, string> = {};
     for (const s of goal.goal_stages || []) for (const a of s.goal_actions || []) acts[a.id] = a.title || "";
@@ -163,6 +169,8 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
           reward: draftReward.trim() || null,
           punishment: draftPunishment.trim() || null,
           target_date: draftTargetDate || null,
+          year: draftYear,
+          linked_vision_id: draftVisionId || null,
         }),
       });
 
@@ -242,11 +250,11 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
             ) : (
               <>
                 <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: "#e0d6ff" }}>{goal.title}</h2>
-                <p style={{ margin: "2px 0 0", fontSize: 12, color: "#9e96b5" }}>{goal.type === "destino" ? "🎯" : "🧭"} {t(goal.type === "destino" ? "goal_destino" : "goal_direcao")}</p>
+                <p style={{ margin: "2px 0 0", fontSize: 12, color: "#9e96b5" }}>📅 {goal.year ?? "—"}</p>
               </>
             )}
           </div>
-          {!editing && (
+          {!editing && !readOnly && (
             <button type="button" onClick={startEdit} title={t("editar")}
               style={{ background: "none", border: 0, color: "#A78BFA", cursor: "pointer", padding: 0, width: 28, height: 28, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: 8 }}>
               <Pencil size={16} />
@@ -272,6 +280,25 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
               <input type="date" value={draftTargetDate} onChange={e => setDraftTargetDate(e.target.value)}
                 style={{ ...inputS, minWidth: 0, WebkitAppearance: "none", appearance: "none" }} />
             </div>
+            {/* Ano */}
+            <div style={{ marginBottom: 8 }}>
+              <label style={{ fontSize: 10, color: "#9e96b5", marginBottom: 6, display: "block" }}>{t("okr_ano")}</label>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <button type="button" onClick={() => setDraftYear((y) => y - 1)} style={{ width: 36, height: 36, borderRadius: 10, border: "1px solid rgba(167,139,250,0.2)", background: "#0B0B10", color: "#A78BFA", fontSize: 18, cursor: "pointer", fontFamily: "inherit", lineHeight: 1 }}>−</button>
+                <span style={{ flex: 1, textAlign: "center", fontSize: 17, fontWeight: 800, color: "#e0d6ff", fontFamily: "monospace" }}>{draftYear}</span>
+                <button type="button" onClick={() => setDraftYear((y) => y + 1)} style={{ width: 36, height: 36, borderRadius: 10, border: "1px solid rgba(167,139,250,0.2)", background: "#0B0B10", color: "#A78BFA", fontSize: 18, cursor: "pointer", fontFamily: "inherit", lineHeight: 1 }}>+</button>
+              </div>
+            </div>
+            {/* Visão vinculada */}
+            <div style={{ marginBottom: 8 }}>
+              <label style={{ fontSize: 10, color: "#9e96b5", marginBottom: 6, display: "block" }}>{t("meta_visao_vinculada")}</label>
+              <select value={draftVisionId} onChange={(e) => setDraftVisionId(e.target.value)} style={{ ...inputS, minWidth: 0 }}>
+                <option value="">{t("meta_sem_visao")}</option>
+                {visionList.filter(v => v.area === goal.area).map((v) => (
+                  <option key={v.id} value={v.id}>{v.statement}</option>
+                ))}
+              </select>
+            </div>
           </>
         ) : (
           <>
@@ -280,6 +307,14 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
                 "{goal.why_it_matters}"
               </p>
             )}
+
+            {/* Visão vinculada */}
+            <div style={{ margin: "0 0 14px", padding: "10px 12px", borderRadius: 12, background: "rgba(124,92,255,0.06)", border: "1px solid rgba(124,92,255,0.12)" }}>
+              <span style={{ display: "block", fontSize: 10, fontWeight: 700, color: "#A78BFA", marginBottom: 4 }}>🌳 {t("meta_visao_vinculada")}</span>
+              <span style={{ display: "block", fontSize: 12, color: "#c9c2e0", lineHeight: 1.45 }}>
+                {visionList.find((v) => v.id === goal.linked_vision_id)?.statement ? `“${visionList.find((v) => v.id === goal.linked_vision_id)!.statement}”` : t("meta_sem_visao")}
+              </span>
+            </div>
 
             {/* Commit chips */}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 16 }}>
@@ -331,11 +366,11 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
           return (
             <div key={stage.id} style={{ marginBottom: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <button type="button" onClick={() => !editing && toggleStage(stage.id, stage.status)}
+                <button type="button" onClick={() => !editing && !readOnly && toggleStage(stage.id, stage.status)}
                   style={{
                     width: 24, height: 24, borderRadius: "50%", flexShrink: 0,
                     border: done ? "none" : "2px solid rgba(167,139,250,0.3)",
-                    background: done ? "#7C5CFF" : "transparent", cursor: editing ? "default" : "pointer",
+                    background: done ? "#7C5CFF" : "transparent", cursor: editing || readOnly ? "default" : "pointer",
                     display: "flex", alignItems: "center", justifyContent: "center",
                   }}>
                   {done && <CheckCircle2 size={14} color="#fff" />}
@@ -360,11 +395,11 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
               {/* Actions (sub-etapas) */}
               {actions.map((action: any) => (
                 <div key={action.id} style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: 8, marginTop: 4 }}>
-                  <button type="button" onClick={() => !editing && toggleAction(action.id, action.status)}
+                  <button type="button" onClick={() => !editing && !readOnly && toggleAction(action.id, action.status)}
                     style={{
                       width: 16, height: 16, borderRadius: "50%", flexShrink: 0,
                       border: action.status === "concluida" ? "none" : "1.5px solid rgba(167,139,250,0.2)",
-                      background: action.status === "concluida" ? "#7C5CFF" : "transparent", cursor: editing ? "default" : "pointer",
+                      background: action.status === "concluida" ? "#7C5CFF" : "transparent", cursor: editing || readOnly ? "default" : "pointer",
                       display: "flex", alignItems: "center", justifyContent: "center",
                     }}>
                     {action.status === "concluida" && <CheckCircle2 size={10} color="#fff" />}
@@ -387,7 +422,7 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
               ))}
 
               {/* Add action (sub-etapa) */}
-              {!editing && (showAddAction ? (
+              {!editing && !readOnly && (showAddAction ? (
                 <div style={{ marginLeft: 34, marginTop: 6, display: "flex", gap: 6 }}>
                   <input value={addingActions[stage.id]} onChange={e => setAddingActions(prev => ({ ...prev, [stage.id]: e.target.value }))}
                     placeholder={t("goal_nova_acao")} autoFocus
@@ -411,7 +446,7 @@ export function GoalDetailSheet({ goalId, onClose, onUpdated }: { goalId: string
         })}
 
         {/* Add stage */}
-        {!editing && (addingStage ? (
+        {!editing && !readOnly && (addingStage ? (
           <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
             <input value={newStageTitle} onChange={e => setNewStageTitle(e.target.value)}
               placeholder={t("goal_nova_etapa")} autoFocus

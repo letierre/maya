@@ -60,6 +60,9 @@ export function MetasPanel() {
   const [infoOpen, setInfoOpen] = useState<Set<string>>(new Set());
   const [showAllCompleted, setShowAllCompleted] = useState(false);
 
+  const currentYear = new Date().getFullYear();
+  const [selectedYear, setSelectedYear] = useState<number>(currentYear);
+
   // Scroll: efeitos atualizados via ref (sem re-render) para rolagem suave
   const cascadeRef = useRef<HTMLDivElement>(null);
   const visaoRef = useRef<HTMLDivElement>(null);
@@ -181,9 +184,9 @@ export function MetasPanel() {
     else if (active.length > 1) setShowMayaPick(true);
   };
 
-  const openCreateVision = () => {
+  const openCreateVision = (area?: string) => {
     setEditingVision(null);
-    setVisionArea("");
+    setVisionArea(area ?? "");
     setVisionDraft("");
     setShowVisionModal(true);
   };
@@ -227,6 +230,17 @@ export function MetasPanel() {
     } catch {}
   };
 
+  const connectVision = async (goalId: string, visionId: string) => {
+    try {
+      await fetch(`/api/goals/${goalId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ linked_vision_id: visionId }),
+      });
+      refresh();
+    } catch {}
+  };
+
   const toggleStage = async (goalId: string, stageId: string, current: string) => {
     const next = current === "concluida" ? "pendente" : "concluida";
     setGoals((prev) => prev.map((g) => g.id === goalId ? {
@@ -256,8 +270,20 @@ export function MetasPanel() {
     });
   };
 
-  const activeGoals = goals.filter((g) => g.status === "ativa" || g.status === "pausada");
-  const completedGoals = goals.filter((g) => g.status === "concluida");
+  const readOnly = selectedYear < currentYear;
+
+  const visionById = new Map<string, AreaVision>();
+  for (const v of visions) visionById.set(v.id, v);
+
+  const years = new Set<number>([currentYear]);
+  for (const g of goals) if (typeof g.year === "number") years.add(g.year);
+  for (const c of cycles) if (typeof c.year === "number") years.add(c.year);
+  const yearOptions = Array.from(years).sort((a, b) => b - a);
+
+  const goalsInYear = goals.filter((g) => (g.year ?? currentYear) === selectedYear);
+  const activeGoals = goalsInYear.filter((g) => g.status === "ativa" || g.status === "pausada");
+  const completedGoals = goalsInYear.filter((g) => g.status === "concluida");
+  const orphanGoals = activeGoals.filter((g) => !g.linked_vision_id);
 
   const statusByGoal = new Map<string, any>();
   for (const s of statuses) statusByGoal.set(s.goal_id, s);
@@ -268,11 +294,11 @@ export function MetasPanel() {
     motorByGoal.get(m.goal_id)!.push(m);
   }
 
-  // OKRs ligados a cada meta (do ciclo ativo)
-  const activeCycle = cycles.find((c) => c.status === "active");
+  // OKRs ligados a cada meta (dos ciclos do ano selecionado)
+  const yearCycles = cycles.filter((c) => (c.year ?? currentYear) === selectedYear);
   const krByGoal = new Map<string, any[]>();
-  if (activeCycle) {
-    for (const kr of activeCycle.key_results ?? []) {
+  for (const c of yearCycles) {
+    for (const kr of c.key_results ?? []) {
       if (!kr.linked_goal_id) continue;
       if (!krByGoal.has(kr.linked_goal_id)) krByGoal.set(kr.linked_goal_id, []);
       krByGoal.get(kr.linked_goal_id)!.push(kr);
@@ -315,7 +341,7 @@ export function MetasPanel() {
             <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#e0d6ff" }}>{t("meta_visao_5anos")}</p>
             <p style={{ margin: "1px 0 0", fontSize: 11, color: "#6a657a" }}>{t("meta_norte")}</p>
           </div>
-          <button type="button" onClick={openCreateVision}
+          <button type="button" onClick={() => openCreateVision()}
             style={{
               padding: "6px 12px", borderRadius: 9999, border: "1px solid rgba(167,139,250,0.25)",
               background: "rgba(124,92,255,0.08)", color: "#A78BFA", fontSize: 11, fontWeight: 600,
@@ -326,7 +352,7 @@ export function MetasPanel() {
         </div>
 
         {visions.length === 0 ? (
-          <button type="button" onClick={openCreateVision}
+          <button type="button" onClick={() => openCreateVision()}
             style={{
               marginTop: 4, width: "100%", padding: "10px 14px", borderRadius: 10,
               border: "1px dashed rgba(167,139,250,0.3)", background: "transparent",
@@ -335,30 +361,32 @@ export function MetasPanel() {
             {t("meta_escrever_visao")}
           </button>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
+          <div style={{ display: "flex", gap: 10, overflowX: "auto", scrollSnapType: "x mandatory", marginTop: 6, paddingBottom: 4, WebkitOverflowScrolling: "touch" }}>
             {visions.map((v) => (
               <div key={v.id} role="button" tabIndex={0} onClick={() => openEditVision(v)}
                 style={{
-                  display: "flex", alignItems: "flex-start", gap: 8, padding: "8px 10px", borderRadius: 12,
+                  flex: "0 0 80%", scrollSnapAlign: "start",
+                  display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", borderRadius: 12,
                   border: "1px solid rgba(167,139,250,0.12)", background: "#0f0e1a", cursor: "pointer",
                 }}>
-                <span style={{ fontSize: 14, flexShrink: 0, lineHeight: 1.3 }}>{AREA_CONFIG[v.area as keyof typeof AREA_CONFIG]?.emoji}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 10, fontWeight: 700, color: "#A78BFA", letterSpacing: ".06em", textTransform: "uppercase" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 14, flexShrink: 0, lineHeight: 1 }}>{AREA_CONFIG[v.area as keyof typeof AREA_CONFIG]?.emoji}</span>
+                  <span style={{ fontSize: 10, fontWeight: 700, color: "#A78BFA", letterSpacing: ".06em", textTransform: "uppercase" }}>
                     {t(AREA_CONFIG[v.area as keyof typeof AREA_CONFIG]?.labelKey)}
                   </span>
-                  <span style={{ display: "block", fontSize: 12, color: "#c9c2e0", lineHeight: 1.45, marginTop: 1 }}>{v.statement}</span>
+                  <div style={{ flex: 1 }} />
+                  <button type="button" aria-label={t("meta_editar_visao")} title={t("meta_editar_visao")}
+                    onClick={(e) => { e.stopPropagation(); openEditVision(v); }}
+                    style={{ flexShrink: 0, background: "none", border: 0, color: "#A78BFA", cursor: "pointer", padding: 2, lineHeight: 1, fontFamily: "inherit", display: "flex" }}>
+                    <Pencil size={14} />
+                  </button>
+                  <button type="button" aria-label={t("ag_excluir")} title={t("ag_excluir")}
+                    onClick={(e) => { e.stopPropagation(); deleteVision(v.id); }}
+                    style={{ flexShrink: 0, background: "none", border: 0, color: "#6a657a", cursor: "pointer", padding: 2, lineHeight: 1, fontFamily: "inherit", display: "flex" }}>
+                    <Trash2 size={14} />
+                  </button>
                 </div>
-                <button type="button" aria-label={t("meta_editar_visao")} title={t("meta_editar_visao")}
-                  onClick={(e) => { e.stopPropagation(); openEditVision(v); }}
-                  style={{ flexShrink: 0, background: "none", border: 0, color: "#A78BFA", cursor: "pointer", padding: 2, lineHeight: 1, fontFamily: "inherit", display: "flex" }}>
-                  <Pencil size={14} />
-                </button>
-                <button type="button" aria-label={t("ag_excluir")} title={t("ag_excluir")}
-                  onClick={(e) => { e.stopPropagation(); deleteVision(v.id); }}
-                  style={{ flexShrink: 0, background: "none", border: 0, color: "#6a657a", cursor: "pointer", padding: 2, lineHeight: 1, fontFamily: "inherit", display: "flex" }}>
-                  <Trash2 size={14} />
-                </button>
+                <span style={{ display: "block", fontSize: 12, color: "#c9c2e0", lineHeight: 1.45 }}>{v.statement}</span>
               </div>
             ))}
           </div>
@@ -366,19 +394,75 @@ export function MetasPanel() {
         </div>
       </div>
 
-      {/* ── Resultados do trimestre (onde você gerencia seus OKRs) ── */}
-      <QuarterlyOKRPanel autoOpenCreate={cycleCreateTrigger} initialCycles={cycles} initialGoals={activeGoals} />
+      {/* ── Seletor de ano ── */}
+      <div style={{ display: "flex", gap: 8, overflowX: "auto", padding: "2px 2px 10px", marginBottom: 4, WebkitOverflowScrolling: "touch" }}>
+        {yearOptions.map((y) => {
+          const sel = y === selectedYear;
+          return (
+            <button key={y} type="button" onClick={() => setSelectedYear(y)}
+              style={{
+                flex: "0 0 auto", padding: "8px 14px", borderRadius: 9999, fontFamily: "inherit",
+                border: sel ? "1px solid #7C5CFF" : "1px solid rgba(167,139,250,0.15)",
+                background: sel ? "rgba(124,92,255,0.15)" : "transparent",
+                color: sel ? "#A78BFA" : "#9e96b5", fontSize: 12.5, fontWeight: 700, cursor: "pointer",
+              }}>
+              {y}{y < currentYear ? " 🔒" : ""}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ── Aviso de somente leitura (anos anteriores) ── */}
+      {readOnly && (
+        <div style={{ marginBottom: 12, padding: "10px 14px", borderRadius: 12, border: "1px solid rgba(167,139,250,0.2)", background: "rgba(167,139,250,0.06)", color: "#A78BFA", fontSize: 11.5, fontWeight: 600 }}>
+          🔒 {t("meta_ano_anterior_readonly")}
+        </div>
+      )}
 
       {/* ── Cascata conectada ────────────────────────────────── */}
       {activeGoals.length === 0 && completedGoals.length === 0 ? (
         <div style={{ textAlign: "center", padding: 32, background: "#1a1530", borderRadius: 18, border: "1px dashed rgba(167,139,250,0.15)" }}>
           <p style={{ color: "#9e96b5", fontSize: 13, margin: "0 0 12px" }}>{t("meta_nenhuma")}</p>
-          <button type="button" onClick={() => setShowCreate(true)}
-            style={{ padding: "8px 16px", borderRadius: 10, border: 0, cursor: "pointer", background: "#7C5CFF", color: "#fff", fontSize: 12, fontWeight: 600, fontFamily: "inherit" }}>
-            {t("meta_criar_primeira")}
-          </button>
+          {!readOnly && (
+            <button type="button" onClick={() => setShowCreate(true)}
+              style={{ padding: "8px 16px", borderRadius: 10, border: 0, cursor: "pointer", background: "#7C5CFF", color: "#fff", fontSize: 12, fontWeight: 600, fontFamily: "inherit" }}>
+              {t("meta_criar_primeira")}
+            </button>
+          )}
         </div>
       ) : (
+        <>
+          {/* Banner: metas sem visão — conecte para completar o ciclo */}
+          {!readOnly && orphanGoals.length > 0 && (
+            <div style={{ marginBottom: 12, padding: "12px 14px", borderRadius: 14, border: "1px dashed rgba(255,92,92,0.3)", background: "rgba(255,92,92,0.04)" }}>
+              <p style={{ margin: "0 0 8px", fontSize: 12, fontWeight: 700, color: "#FF5C5C" }}>
+                {t("meta_banner_sem_visao", { count: String(orphanGoals.length) })}
+              </p>
+              {orphanGoals.map((goal) => {
+                const areaVisions = visions.filter((v) => v.area === goal.area);
+                return (
+                  <div key={goal.id} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                    <span style={{ flex: 1, fontSize: 11, color: "#c9c2e0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{goal.title}</span>
+                    {areaVisions.length === 0 ? (
+                      <button type="button" onClick={() => openCreateVision(goal.area)}
+                        style={{ flexShrink: 0, padding: "6px 10px", borderRadius: 10, border: 0, background: "#7C5CFF", color: "#fff", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
+                        🌳 {t("meta_escrever_visao_primeiro")}
+                      </button>
+                    ) : (
+                      <select value="" onChange={(e) => { if (e.target.value) connectVision(goal.id, e.target.value); }}
+                        style={{ flexShrink: 0, maxWidth: "55%", padding: "6px 8px", borderRadius: 10, border: "1px solid rgba(167,139,250,0.2)", background: "#0B0B10", color: "#A78BFA", fontSize: 11, fontWeight: 600, fontFamily: "inherit", outline: "none" }}>
+                        <option value="" disabled>{t("meta_conectar_visao")}</option>
+                        {areaVisions.map((v) => (
+                          <option key={v.id} value={v.id}>{v.statement.slice(0, 42)}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
         <div ref={cascadeRef} style={{ position: "relative", paddingLeft: 18 }}>
           {/* Fio conector (desenha conforme rola) */}
           <div style={{
@@ -419,6 +503,7 @@ export function MetasPanel() {
                   const wkTasks = weekTasks.filter((t) => t.linked_goal_id === goal.id);
                   const wkFocus = weekFocus[goal.id] ?? [];
                   const effective = st?.effective ?? null;
+                  const vision = visionById.get(goal.linked_vision_id) ?? null;
 
                   const krPct = krList.length
                     ? Math.round(krList.reduce((s, kr) => s + (kr.target > 0 ? Math.min(100, (kr.current / kr.target) * 100) : 0), 0) / krList.length)
@@ -445,6 +530,20 @@ export function MetasPanel() {
                               {effective === "avançou" ? t("meta_avancou_hoje") : effective === "parcial" ? t("meta_parcial_hoje") : effective === "nao" ? t("meta_nao_avancou") : t("meta_sem_registro")}
                               {streak >= 1 ? ` · 🔥 ${streak} ${streak === 1 ? t("an_dia") : t("an_dias")}` : ""}
                             </p>
+                            <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap", marginTop: 4 }}>
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 9999, background: "rgba(94,234,212,0.08)", border: "1px solid rgba(94,234,212,0.18)", fontSize: 9.5, fontWeight: 700, color: "#5EEAD4", lineHeight: 1.5 }}>
+                                📅 {goal.year ?? currentYear}
+                              </span>
+                              {vision ? (
+                                <span title={vision.statement} style={{ display: "inline-flex", alignItems: "center", gap: 3, maxWidth: "100%", padding: "2px 7px", borderRadius: 9999, background: "rgba(124,92,255,0.08)", border: "1px solid rgba(124,92,255,0.18)", fontSize: 9.5, fontWeight: 600, color: "#A78BFA", lineHeight: 1.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  🌳 {vision.statement.length > 40 ? vision.statement.slice(0, 40) + "…" : vision.statement}
+                                </span>
+                              ) : (
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 9999, background: "rgba(255,92,92,0.06)", border: "1px dashed rgba(255,92,92,0.25)", fontSize: 9.5, fontWeight: 600, color: "#FF5C5C", lineHeight: 1.5 }}>
+                                  {t("meta_sem_visao")}
+                                </span>
+                              )}
+                            </div>
                           </div>
                           {isOpen ? <ChevronDown size={16} color="#9e96b5" /> : <ChevronRight size={16} color="#9e96b5" />}
                         </button>
@@ -499,12 +598,12 @@ export function MetasPanel() {
                                   return (
                                     <div key={stage.id} style={{ marginTop: 6 }}>
                                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                        <button type="button" onClick={() => toggleStage(goal.id, stage.id, stage.status)}
+                                        <button type="button" onClick={() => !readOnly && toggleStage(goal.id, stage.id, stage.status)}
                                           style={{
                                             width: 18, height: 18, borderRadius: "50%", flexShrink: 0, padding: 0,
                                             border: done ? "none" : "2px solid rgba(167,139,250,0.3)",
                                             background: done ? "#7C5CFF" : "transparent",
-                                            cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                                            cursor: readOnly ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center",
                                           }}>
                                           {done && <Check size={11} color="#fff" />}
                                         </button>
@@ -516,12 +615,12 @@ export function MetasPanel() {
                                         <div style={{ marginLeft: 26, marginTop: 3 }}>
                                           {stage.goal_actions.map((a: any) => (
                                             <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3 }}>
-                                              <button type="button" onClick={() => toggleAction(goal.id, a.id, a.status)}
+                                              <button type="button" onClick={() => !readOnly && toggleAction(goal.id, a.id, a.status)}
                                                 style={{
                                                   width: 13, height: 13, borderRadius: "50%", flexShrink: 0, padding: 0,
                                                   border: a.status === "concluida" ? "none" : "1.5px solid rgba(167,139,250,0.2)",
                                                   background: a.status === "concluida" ? "#7C5CFF" : "transparent",
-                                                  cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                                                  cursor: readOnly ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center",
                                                 }}>
                                                 {a.status === "concluida" && <Check size={8} color="#fff" />}
                                               </button>
@@ -632,13 +731,15 @@ export function MetasPanel() {
 
                             {/* Ações */}
                             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                              <button type="button" onClick={() => setDetailGoalId(goal.id)}
-                                style={{
-                                  flex: 1, padding: "8px 0", borderRadius: 10, border: "1px solid rgba(167,139,250,0.2)",
-                                  background: "rgba(124,92,255,0.06)", color: "#A78BFA", fontSize: 11.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
-                                }}>
-                                {t("meta_editar_meta")}
-                              </button>
+                              {!readOnly && (
+                                <button type="button" onClick={() => setDetailGoalId(goal.id)}
+                                  style={{
+                                    flex: 1, padding: "8px 0", borderRadius: 10, border: "1px solid rgba(167,139,250,0.2)",
+                                    background: "rgba(124,92,255,0.06)", color: "#A78BFA", fontSize: 11.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
+                                  }}>
+                                  {t("meta_editar_meta")}
+                                </button>
+                              )}
                               <button type="button" onClick={() => router.push("/agenda")}
                                 style={{
                                   flex: 1, padding: "8px 0", borderRadius: 10, border: "1px solid rgba(167,139,250,0.2)",
@@ -656,7 +757,11 @@ export function MetasPanel() {
             );
           })}
         </div>
+        </>
       )}
+
+      {/* ── Resultados do trimestre (ciclo do ano selecionado) ── */}
+      <QuarterlyOKRPanel autoOpenCreate={cycleCreateTrigger} initialCycles={cycles} initialGoals={activeGoals} year={selectedYear} readOnly={readOnly} />
 
       {/* Concluídas */}
       {completedGoals.length > 0 && (
@@ -670,13 +775,15 @@ export function MetasPanel() {
               background: "rgba(34,197,94,0.05)", border: "1px solid rgba(34,197,94,0.1)", opacity: 0.6, marginBottom: 6,
             }}>
               <span style={{ flex: 1, fontSize: 12, color: "#9e96b5", textDecoration: "line-through" }}>{goal.title}</span>
-              <button type="button" onClick={async () => {
-                if (!window.confirm(t("meta_arquivar_confirm"))) return;
-                await fetch(`/api/goals/${goal.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "arquivada" }) });
-                refresh();
-              }} style={{ background: "none", border: 0, color: "#5a5470", cursor: "pointer", fontSize: 10, fontWeight: 600, fontFamily: "inherit" }}>
-                {t("meta_arquivar")}
-              </button>
+              {!readOnly && (
+                <button type="button" onClick={async () => {
+                  if (!window.confirm(t("meta_arquivar_confirm"))) return;
+                  await fetch(`/api/goals/${goal.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "arquivada" }) });
+                  refresh();
+                }} style={{ background: "none", border: 0, color: "#5a5470", cursor: "pointer", fontSize: 10, fontWeight: 600, fontFamily: "inherit" }}>
+                  {t("meta_arquivar")}
+                </button>
+              )}
             </div>
           ))}
           {completedGoals.length > 3 && (
@@ -752,11 +859,11 @@ export function MetasPanel() {
         </div>
       )}
 
-      {showCreate && <GoalCreateSheet onClose={() => setShowCreate(false)} onCreated={refresh} />}
-      {detailGoalId && <GoalDetailSheet goalId={detailGoalId} onClose={() => setDetailGoalId(null)} onUpdated={refresh} />}
+      {showCreate && <GoalCreateSheet onClose={() => setShowCreate(false)} onCreated={refresh} visions={visions} />}
+      {detailGoalId && <GoalDetailSheet goalId={detailGoalId} onClose={() => setDetailGoalId(null)} onUpdated={refresh} visions={visions} readOnly={readOnly} />}
 
       {/* FAB — menu de criação */}
-      {fabMenuOpen && (
+      {!readOnly && fabMenuOpen && (
         <div style={{
           position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.55)", backdropFilter: "blur(2px)",
           display: "flex", flexDirection: "column", justifyContent: "flex-end",
@@ -789,19 +896,21 @@ export function MetasPanel() {
         </div>
       )}
 
-      <button type="button" onClick={() => setFabMenuOpen((v) => !v)}
-        style={{
-          position: "fixed", bottom: 84, right: 20, zIndex: 60,
-          width: 56, height: 56, borderRadius: "50%",
-          background: fabMenuOpen ? "#1a1a26" : "#7C5CFF",
-          border: fabMenuOpen ? "1px solid rgba(167,139,250,0.3)" : 0, cursor: "pointer",
-          display: "flex", alignItems: "center", justifyContent: "center",
-          boxShadow: "0 4px 20px rgba(124,92,255,0.4)",
-          transition: "transform .15s ease, background .15s ease",
-          transform: fabMenuOpen ? "rotate(45deg)" : "rotate(0deg)",
-        }}>
-        <Plus size={24} color={fabMenuOpen ? "#A78BFA" : "#fff"} />
-      </button>
+      {!readOnly && (
+        <button type="button" onClick={() => setFabMenuOpen((v) => !v)}
+          style={{
+            position: "fixed", bottom: 84, right: 20, zIndex: 60,
+            width: 56, height: 56, borderRadius: "50%",
+            background: fabMenuOpen ? "#1a1a26" : "#7C5CFF",
+            border: fabMenuOpen ? "1px solid rgba(167,139,250,0.3)" : 0, cursor: "pointer",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            boxShadow: "0 4px 20px rgba(124,92,255,0.4)",
+            transition: "transform .15s ease, background .15s ease",
+            transform: fabMenuOpen ? "rotate(45deg)" : "rotate(0deg)",
+          }}>
+          <Plus size={24} color={fabMenuOpen ? "#A78BFA" : "#fff"} />
+        </button>
+      )}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Target, ChevronLeft, ChevronRight, ChevronDown, TrendingUp, TrendingDown, Wallet, Settings, Repeat, SlidersHorizontal, LayoutGrid, ArrowLeftRight, BarChart3, Sparkles, Download } from "lucide-react";
-import type { FinancialTransaction, FinancialBudget, FinancialRecurringBudget, Goal } from "@/types";
+import type { FinancialTransaction, FinancialBudget, FinancialRecurringBudget, Goal, AreaVision } from "@/types";
 import { useTranslation } from "@/lib/useTranslation";
 import { t as tFn, type Lang } from "@/lib/i18n";
 import { getLocalDate } from "@/lib/utils";
@@ -477,6 +477,7 @@ export default function FinancasPage() {
   const swipeRef = useRef<HTMLDivElement>(null);
   const [swipePage, setSwipePage] = useState(0);
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [visions, setVisions] = useState<AreaVision[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>("overview");
   const [showAddType, setShowAddType] = useState(false);
@@ -502,7 +503,7 @@ export default function FinancasPage() {
     setSaldoAcumulado(null); // evita mostrar saldo acumulado do mês anterior enquanto recarrega
     setProjection([]);
     try {
-      const [prefsRes, txRes, budgetRes, goalsRes, catsRes, recurRes, statsRes] = await Promise.all([
+      const [prefsRes, txRes, budgetRes, goalsRes, catsRes, recurRes, statsRes, visionsRes] = await Promise.all([
         fetch("/api/preferences").then((r) => r.json()),
         fetch(`/api/financas/transactions?month=${currentMonth}`).then((r) => r.json()),
         fetch(`/api/financas/budgets?month=${currentMonth}`).then((r) => r.json()),
@@ -510,6 +511,7 @@ export default function FinancasPage() {
         fetch("/api/financas/categories").then((r) => r.json()).catch(() => ({ categories: [], hiddenFinCats: [], hiddenFinSubcats: {}, customFinSubcats: {} })),
         fetch("/api/financas/budgets/recurring").then((r) => r.json()).catch(() => []),
         fetch(`/api/financas/stats?month=${currentMonth}`).then((r) => r.json()).catch(() => ({ months: [] })),
+        fetch("/api/area-visions").then((r) => r.json()).catch(() => []),
       ]);
       if (prefsRes.context?.currency) setCurrency(prefsRes.context.currency);
       if (prefsRes.context?.custom_fin_cat) setCustomCat(prefsRes.context.custom_fin_cat);
@@ -522,6 +524,7 @@ export default function FinancasPage() {
       if (Array.isArray(goalsRes)) {
         setGoals(goalsRes.filter((g: Goal) => g.area === "financas" && (!g.source || g.source === "financas") && g.status === "ativa"));
       }
+      if (Array.isArray(visionsRes)) setVisions(visionsRes);
       if (catsRes?.categories) setUserCategories(catsRes.categories);
       if (catsRes?.hiddenFinCats) setHiddenCatIds(catsRes.hiddenFinCats);
       setSubcatOverrides({
@@ -1606,6 +1609,7 @@ export default function FinancasPage() {
           source="financas"
           onClose={() => setShowGoalCreate(false)}
           onCreated={load}
+          visions={visions}
         />
       )}
 

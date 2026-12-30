@@ -239,6 +239,8 @@ export interface Goal {
   reward_claimed: boolean;
   punishment_applied: boolean;
   source?: string;       // "metas" | "financas" — onde a meta foi criada
+  year?: number | null;              // ano ao qual a meta anual pertence
+  linked_vision_id?: string | null;  // visão de 5 anos da qual a meta faz parte
   created_at: string;
   updated_at: string;
   stages?: GoalStage[];

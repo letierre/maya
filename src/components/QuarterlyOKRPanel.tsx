@@ -17,7 +17,7 @@ const TARGET_HINT: Record<string, string> = {
   "%": "100", "count": "20", "kg": "10", "min": "30", "km": "5", "R$": "1000",
 };
 
-export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals }: { autoOpenCreate?: number; initialCycles?: QuarterlyCycle[]; initialGoals?: any[] }) {
+export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals, year, readOnly }: { autoOpenCreate?: number; initialCycles?: QuarterlyCycle[]; initialGoals?: any[]; year?: number; readOnly?: boolean }) {
   const { t } = useTranslation();
   const [cycles, setCycles] = useState<QuarterlyCycle[]>(initialCycles ?? []);
   const [loading, setLoading] = useState(initialCycles === undefined);
@@ -73,6 +73,12 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
     }).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Mantém a lista de metas em sincronia quando o hub muda o ano selecionado
+  // (o seletor de meta do KR precisa refletir as metas daquele ano).
+  useEffect(() => {
+    if (initialGoals !== undefined) setGoals(initialGoals);
+  }, [initialGoals]);
+
   // Auto-expand active cycle
   useEffect(() => {
     const active = cycles.find(c => c.status === "active");
@@ -84,8 +90,10 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
     if (autoOpenCreate && autoOpenCreate > 0) setShowCreate(true);
   }, [autoOpenCreate]);
 
-  const activeCycle = useMemo(() => cycles.find(c => c.status === "active"), [cycles]);
-  const completedCycles = useMemo(() => cycles.filter(c => c.status === "completed"), [cycles]);
+  // Ciclos do ano selecionado (o KRs herdam o ano do ciclo). Sem `year`, mostra todos.
+  const yearCycles = useMemo(() => (year != null ? cycles.filter(c => c.year === year) : cycles), [cycles, year]);
+  const activeCycle = useMemo(() => yearCycles.find(c => c.status === "active"), [yearCycles]);
+  const completedCycles = useMemo(() => yearCycles.filter(c => c.status === "completed"), [yearCycles]);
 
   const toggleExpand = (id: string) => {
     setExpandedCycles(prev => {
@@ -275,7 +283,7 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
             {t("okr_ponte")}
           </p>
         </div>
-        {!activeCycle && (
+        {!activeCycle && !readOnly && (
           <button type="button" onClick={() => setShowCreate(true)}
             style={{
               display: "flex", alignItems: "center", gap: 6,
@@ -354,12 +362,12 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
                     borderTop: "1px solid rgba(167,139,250,0.05)",
                   }}>
                     {/* Checkbox */}
-                    <button type="button" onClick={() => toggleKR(activeCycle.id, kr)}
+                    <button type="button" onClick={() => !readOnly && toggleKR(activeCycle.id, kr)}
                       style={{
                         width: 20, height: 20, borderRadius: 6, flexShrink: 0,
                         border: isCompleted ? "none" : "1.5px solid rgba(167,139,250,0.3)",
                         background: isCompleted ? "#7C5CFF" : "transparent",
-                        cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                        cursor: readOnly ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center",
                       }}>
                       {isCompleted && <Check size={12} color="#fff" />}
                     </button>
@@ -460,6 +468,7 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
                     </div>
 
                     {/* Edit button */}
+                    {!readOnly && (
                     <button type="button"
                       onClick={() => {
                         setEditingKR(kr.id);
@@ -476,6 +485,7 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
                       }}>
                       <Edit3 size={10} />
                     </button>
+                    )}
                   </div>
                 );
               })}
@@ -490,7 +500,7 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
           )}
 
           {/* Actions row */}
-          {addingKRFor === activeCycle.id ? (
+          {!readOnly && (addingKRFor === activeCycle.id ? (
             <div style={{ marginTop: 8 }}>
               <select value={newKRGoalId} onChange={e => setNewKRGoalId(e.target.value)}
                 style={{
@@ -567,7 +577,7 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
                 {t("okr_concluir_ciclo")}
               </button>
             </div>
-          )}
+          ))}
         </div>
       )}
 
@@ -619,7 +629,7 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
       )}
 
       {/* ── No cycles at all ───────────────────────────────── */}
-      {!activeCycle && !showCreate && cycles.length === 0 && (
+      {!activeCycle && !showCreate && yearCycles.length === 0 && (
         <div style={{
           textAlign: "center", padding: "30px 20px",
           background: "#151520", borderRadius: 20, border: "1px solid rgba(167,139,250,0.08)",
@@ -631,6 +641,7 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
           <p style={{ margin: "0 0 16px", fontSize: 12, color: "#6a657a", maxWidth: 280, marginLeft: "auto", marginRight: "auto", lineHeight: 1.5 }}>
             {t("okr_primeiro_ciclo_desc")}
           </p>
+          {!readOnly && (
           <button type="button" onClick={() => setShowCreate(true)}
             style={{
               padding: "12px 24px", borderRadius: 14, border: 0,
@@ -639,6 +650,7 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
             }}>
             {t("okr_criar_primeiro")}
           </button>
+          )}
         </div>
       )}
 
@@ -716,7 +728,7 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
                         <p style={{ margin: "0 0 4px", fontSize: 11, color: "#9e96b5" }}>🏆 {cycle.review.biggest_win}</p>
                         <p style={{ margin: 0, fontSize: 11, color: "#9e96b5" }}>💡 {cycle.review.main_learning}</p>
                       </div>
-                    ) : (
+                    ) : !readOnly ? (
                       <button type="button" onClick={() => {
                         setReviewingCycle(cycle.id);
                         setReviewScore(5);
@@ -732,8 +744,9 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
                         }}>
                         <Star size={14} /> {t("okr_fazer_review")}
                       </button>
-                    )}
+                    ) : null}
 
+                    {!readOnly && (
                     <button type="button" onClick={() => reopenCycle(cycle.id)}
                       style={{
                         width: "100%", marginTop: 10, padding: "9px 0", borderRadius: 12,
@@ -743,6 +756,7 @@ export function QuarterlyOKRPanel({ autoOpenCreate, initialCycles, initialGoals 
                       }}>
                       {t("okr_reabrir_ciclo")}
                     </button>
+                    )}
                   </div>
                 )}
               </div>
